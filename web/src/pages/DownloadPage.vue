@@ -68,7 +68,11 @@ const platforms = computed(() => {
             v-if="manifest?.version"
             class="mt-4 inline-flex items-center gap-2 rounded-full bg-primary-soft px-3 py-1 text-xs font-mono font-medium text-primary"
           >
-            {{ t("marketing.download.latestVersion", { version: manifest.version }) }}
+            {{
+              t("marketing.download.latestVersion", {
+                version: manifest.version,
+              })
+            }}
             <span v-if="manifest.pub_date" class="text-muted-foreground">
               · {{ formatDateTime(manifest.pub_date) }}
             </span>
@@ -106,13 +110,6 @@ const platforms = computed(() => {
                   </div>
                   <div class="flex flex-wrap items-center justify-end gap-1.5">
                     <Badge
-                      v-if="platform.recommended && !platform.comingSoon"
-                      variant="outline"
-                      class="border-primary/30 bg-primary-soft text-[11px] font-medium text-primary"
-                    >
-                      {{ t("marketing.download.recommendedBadge") }}
-                    </Badge>
-                    <Badge
                       v-if="platform.beta"
                       variant="outline"
                       class="border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-700 dark:text-amber-400"
@@ -128,8 +125,12 @@ const platforms = computed(() => {
                   </div>
                 </div>
                 <div>
-                  <h2 class="text-lg font-semibold text-foreground">{{ platform.name }}</h2>
-                  <p class="text-xs text-muted-foreground">{{ platform.subtitle }}</p>
+                  <h2 class="text-lg font-semibold text-foreground">
+                    {{ platform.name }}
+                  </h2>
+                  <p class="text-xs text-muted-foreground">
+                    {{ platform.subtitle }}
+                  </p>
                   <p
                     v-if="platform.id === 'android'"
                     class="mt-2 text-xs leading-relaxed text-muted-foreground"
@@ -148,7 +149,11 @@ const platforms = computed(() => {
                   class="w-full"
                 >
                   <Download class="h-4 w-4" />
-                  {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}
+                  {{
+                    t("marketing.download.downloadBtn", {
+                      platform: platform.name,
+                    })
+                  }}
                 </Button>
               </a>
               <a v-else :href="`mailto:${brand.supportEmail}`" class="block">
