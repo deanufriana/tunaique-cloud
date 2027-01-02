@@ -11,7 +11,6 @@ import (
 )
 
 type AuditLog struct {
-	ID         pgtype.UUID
 	StoreID    pgtype.UUID
 	ActorID    pgtype.UUID
 	Action     string
@@ -22,6 +21,7 @@ type AuditLog struct {
 	IpAddress  *netip.Addr
 	UserAgent  string
 	CreatedAt  pgtype.Timestamptz
+	ID         pgtype.Int8
 }
 
 type BillingOrder struct {
@@ -50,38 +50,19 @@ type BillingOrder struct {
 }
 
 type BillingOrderItem struct {
-	ID          pgtype.UUID
 	OrderID     pgtype.UUID
 	StoreID     pgtype.UUID
 	DeviceSeats int32
 	AmountIdr   int64
 	CreatedAt   pgtype.Timestamptz
+	ID          pgtype.Int8
 }
 
 type Category struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
+	ID        int32
 	Name      string
 	Slug      string
-	IsActive  bool
 	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	ServerSeq int64
-}
-
-type Customer struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
-	Name      string
-	Phone     string
-	Email     string
-	Address   string
-	Note      string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	ServerSeq int64
 }
 
 type Device struct {
@@ -112,7 +93,6 @@ type DiningTable struct {
 type Expense struct {
 	ID              pgtype.UUID
 	StoreID         pgtype.UUID
-	CategoryID      pgtype.UUID
 	CategoryName    string
 	Description     string
 	Amount          int64
@@ -126,18 +106,14 @@ type Expense struct {
 	UpdatedAt       pgtype.Timestamptz
 	DeletedAt       pgtype.Timestamptz
 	ServerSeq       int64
+	CategoryID      pgtype.Int4
 }
 
 type ExpenseCategory struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
+	ID        int32
 	Name      string
 	Slug      string
-	IsActive  bool
 	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	ServerSeq int64
 }
 
 type GlobalProduct struct {
@@ -195,7 +171,6 @@ type LicenseKey struct {
 }
 
 type LicenseSeat struct {
-	ID          pgtype.UUID
 	LicenseID   pgtype.UUID
 	StoreID     pgtype.UUID
 	DeviceID    pgtype.UUID
@@ -204,6 +179,7 @@ type LicenseSeat struct {
 	RevokedAt   pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+	ID          pgtype.Int8
 }
 
 type NumberBlock struct {
@@ -237,8 +213,6 @@ type Product struct {
 	Code        string
 	Barcode     string
 	Name        string
-	CategoryID  pgtype.UUID
-	UnitID      pgtype.UUID
 	BuyPrice    int64
 	SellPrice   int64
 	MinPrice    int64
@@ -253,10 +227,11 @@ type Product struct {
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
 	ServerSeq   int64
+	CategoryID  pgtype.Int4
+	UnitID      pgtype.Int4
 }
 
 type ProductPriceAudit struct {
-	ID          pgtype.UUID
 	StoreID     pgtype.UUID
 	ProductID   pgtype.UUID
 	OldPrice    int64
@@ -266,6 +241,7 @@ type ProductPriceAudit struct {
 	Reason      string
 	ChangedBy   pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
+	ID          pgtype.Int8
 }
 
 type RefreshToken struct {
@@ -279,18 +255,7 @@ type RefreshToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-type Setting struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
-	GroupName string
-	Key       string
-	Value     []byte
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-}
-
 type StockMovement struct {
-	ID              pgtype.UUID
 	StoreID         pgtype.UUID
 	ProductID       pgtype.UUID
 	Type            string
@@ -304,6 +269,7 @@ type StockMovement struct {
 	ClientCreatedAt pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
 	ServerSeq       int64
+	ID              pgtype.Int8
 }
 
 type Store struct {
@@ -329,6 +295,27 @@ type Store struct {
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
 	DeletedAt          pgtype.Timestamptz
+	Settings           []byte
+}
+
+type StoreCategory struct {
+	StoreID    pgtype.UUID
+	CategoryID int32
+	IsActive   bool
+	ServerSeq  int64
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	DeletedAt  pgtype.Timestamptz
+}
+
+type StoreExpenseCategory struct {
+	StoreID    pgtype.UUID
+	CategoryID int32
+	IsActive   bool
+	ServerSeq  int64
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	DeletedAt  pgtype.Timestamptz
 }
 
 type StoreMember struct {
@@ -344,17 +331,13 @@ type StoreMember struct {
 	DeletedAt         pgtype.Timestamptz
 }
 
-type SyncConflict struct {
-	ID            pgtype.UUID
-	StoreID       pgtype.UUID
-	EntityType    string
-	EntityID      pgtype.UUID
-	Reason        string
-	LocalPayload  []byte
-	RemotePayload []byte
-	ResolvedAt    pgtype.Timestamptz
-	ResolvedBy    pgtype.UUID
-	CreatedAt     pgtype.Timestamptz
+type StoreUnit struct {
+	StoreID   pgtype.UUID
+	UnitID    int32
+	ServerSeq int64
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
 }
 
 type TableOrder struct {
@@ -457,13 +440,9 @@ type TransactionRefund struct {
 }
 
 type Unit struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
+	ID        int32
 	Name      string
 	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	ServerSeq int64
 }
 
 type User struct {

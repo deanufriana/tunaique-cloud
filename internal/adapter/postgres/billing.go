@@ -118,7 +118,6 @@ func (r *billingRepo) ListByStore(ctx context.Context, storeID uuid.UUID, limit 
 
 func (r *billingRepo) CreateItem(ctx context.Context, item domain.BillingOrderItem) (domain.BillingOrderItem, error) {
 	row, err := r.q.CreateBillingOrderItem(ctx, dbgen.CreateBillingOrderItemParams{
-		ID:          toUUID(item.ID),
 		OrderID:     toUUID(item.OrderID),
 		StoreID:     toUUID(item.StoreID),
 		DeviceSeats: int32(item.DeviceSeats),
@@ -128,7 +127,7 @@ func (r *billingRepo) CreateItem(ctx context.Context, item domain.BillingOrderIt
 		return domain.BillingOrderItem{}, toDBErr(err)
 	}
 	return domain.BillingOrderItem{
-		ID:          mustUUID(row.ID),
+		ID:          row.ID.Int64,
 		OrderID:     mustUUID(row.OrderID),
 		StoreID:     mustUUID(row.StoreID),
 		DeviceSeats: int(row.DeviceSeats),
@@ -145,7 +144,7 @@ func (r *billingRepo) ListItems(ctx context.Context, orderID uuid.UUID) ([]domai
 	out := make([]domain.BillingOrderItem, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, domain.BillingOrderItem{
-			ID:          mustUUID(row.ID),
+			ID:          row.ID.Int64,
 			OrderID:     mustUUID(row.OrderID),
 			StoreID:     mustUUID(row.StoreID),
 			DeviceSeats: int(row.DeviceSeats),

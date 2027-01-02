@@ -181,7 +181,7 @@ func (q *Queries) GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UU
 }
 
 const getSeat = `-- name: GetSeat :one
-SELECT id, license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at FROM license_seats
+SELECT license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at, id FROM license_seats
 WHERE license_id = $1 AND device_id = $2 AND revoked_at IS NULL
 `
 
@@ -194,7 +194,6 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, 
 	row := q.db.QueryRow(ctx, getSeat, arg.LicenseID, arg.DeviceID)
 	var i LicenseSeat
 	err := row.Scan(
-		&i.ID,
 		&i.LicenseID,
 		&i.StoreID,
 		&i.DeviceID,
@@ -203,6 +202,7 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, 
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
 	)
 	return i, err
 }
@@ -311,29 +311,22 @@ func (q *Queries) RevokeLicense(ctx context.Context, storeID pgtype.UUID) error 
 }
 
 const upsertSeat = `-- name: UpsertSeat :one
-INSERT INTO license_seats (id, license_id, store_id, device_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO license_seats (license_id, store_id, device_id)
+VALUES ($1, $2, $3)
 ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now(), revoked_at = NULL
-RETURNING id, license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at
+RETURNING license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at, id
 `
 
 type UpsertSeatParams struct {
-	ID        pgtype.UUID
 	LicenseID pgtype.UUID
 	StoreID   pgtype.UUID
 	DeviceID  pgtype.UUID
 }
 
 func (q *Queries) UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error) {
-	row := q.db.QueryRow(ctx, upsertSeat,
-		arg.ID,
-		arg.LicenseID,
-		arg.StoreID,
-		arg.DeviceID,
-	)
+	row := q.db.QueryRow(ctx, upsertSeat, arg.LicenseID, arg.StoreID, arg.DeviceID)
 	var i LicenseSeat
 	err := row.Scan(
-		&i.ID,
 		&i.LicenseID,
 		&i.StoreID,
 		&i.DeviceID,
@@ -342,6 +335,7 @@ func (q *Queries) UpsertSeat(ctx context.Context, arg UpsertSeatParams) (License
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
 	)
 	return i, err
 }

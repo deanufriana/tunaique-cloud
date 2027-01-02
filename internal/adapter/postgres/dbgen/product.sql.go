@@ -75,7 +75,7 @@ const countProductsFiltered = `-- name: CountProductsFiltered :one
 SELECT count(*)
 FROM products p
 WHERE p.store_id = $1 AND p.deleted_at IS NULL
-  AND ($2::uuid IS NULL OR p.category_id = $2::uuid)
+  AND ($2::integer IS NULL OR p.category_id = $2::integer)
   AND ($3::boolean IS NULL OR p.is_active = $3::boolean)
   AND ($4::boolean IS NULL
        OR (p.stock < p.min_stock) = $4::boolean)
@@ -89,7 +89,7 @@ WHERE p.store_id = $1 AND p.deleted_at IS NULL
 
 type CountProductsFilteredParams struct {
 	StoreID    pgtype.UUID
-	CategoryID pgtype.UUID
+	CategoryID pgtype.Int4
 	IsActive   pgtype.Bool
 	LowStock   pgtype.Bool
 	Search     pgtype.Text
@@ -116,7 +116,7 @@ INSERT INTO products (
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id
 `
 
 type CreateProductParams struct {
@@ -125,8 +125,8 @@ type CreateProductParams struct {
 	Code        string
 	Barcode     string
 	Name        string
-	CategoryID  pgtype.UUID
-	UnitID      pgtype.UUID
+	CategoryID  pgtype.Int4
+	UnitID      pgtype.Int4
 	BuyPrice    int64
 	SellPrice   int64
 	Stock       int32
@@ -161,8 +161,6 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -177,6 +175,8 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
@@ -262,7 +262,7 @@ func (q *Queries) GetGlobalProductByBarcode(ctx context.Context, barcode string)
 }
 
 const getProduct = `-- name: GetProduct :one
-SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+SELECT id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id FROM products
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
@@ -280,8 +280,6 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (Product
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -296,12 +294,14 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (Product
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
 
 const getProductByBarcode = `-- name: GetProductByBarcode :one
-SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+SELECT id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id FROM products
 WHERE store_id = $1 AND barcode = $2 AND barcode <> '' AND deleted_at IS NULL
 `
 
@@ -319,8 +319,6 @@ func (q *Queries) GetProductByBarcode(ctx context.Context, arg GetProductByBarco
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -335,12 +333,14 @@ func (q *Queries) GetProductByBarcode(ctx context.Context, arg GetProductByBarco
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
 
 const getProductByCode = `-- name: GetProductByCode :one
-SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+SELECT id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id FROM products
 WHERE store_id = $1 AND lower(code) = lower($2) AND deleted_at IS NULL
 `
 
@@ -358,8 +358,6 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -374,12 +372,14 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
 
 const getProductsByIDs = `-- name: GetProductsByIDs :many
-SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+SELECT id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id FROM products
 WHERE store_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
 `
 
@@ -403,8 +403,6 @@ func (q *Queries) GetProductsByIDs(ctx context.Context, arg GetProductsByIDsPara
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -419,6 +417,8 @@ func (q *Queries) GetProductsByIDs(ctx context.Context, arg GetProductsByIDsPara
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 		); err != nil {
 			return nil, err
 		}
@@ -471,14 +471,13 @@ func (q *Queries) GetStockForUpdate(ctx context.Context, arg GetStockForUpdatePa
 
 const insertStockMovement = `-- name: InsertStockMovement :one
 INSERT INTO stock_movements (
-  id, store_id, product_id, type, qty_delta, stock_after,
+  store_id, product_id, type, qty_delta, stock_after,
   ref_type, ref_id, note, created_by, device_id, client_created_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, store_id, product_id, type, qty_delta, stock_after, ref_type, ref_id, note, created_by, device_id, client_created_at, created_at, server_seq
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING store_id, product_id, type, qty_delta, stock_after, ref_type, ref_id, note, created_by, device_id, client_created_at, created_at, server_seq, id
 `
 
 type InsertStockMovementParams struct {
-	ID              pgtype.UUID
 	StoreID         pgtype.UUID
 	ProductID       pgtype.UUID
 	Type            string
@@ -494,7 +493,6 @@ type InsertStockMovementParams struct {
 
 func (q *Queries) InsertStockMovement(ctx context.Context, arg InsertStockMovementParams) (StockMovement, error) {
 	row := q.db.QueryRow(ctx, insertStockMovement,
-		arg.ID,
 		arg.StoreID,
 		arg.ProductID,
 		arg.Type,
@@ -509,7 +507,6 @@ func (q *Queries) InsertStockMovement(ctx context.Context, arg InsertStockMoveme
 	)
 	var i StockMovement
 	err := row.Scan(
-		&i.ID,
 		&i.StoreID,
 		&i.ProductID,
 		&i.Type,
@@ -523,34 +520,33 @@ func (q *Queries) InsertStockMovement(ctx context.Context, arg InsertStockMoveme
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.ServerSeq,
+		&i.ID,
 	)
 	return i, err
 }
 
 const insertStockMovementsBatch = `-- name: InsertStockMovementsBatch :exec
 INSERT INTO stock_movements (
-  id, store_id, product_id, type, qty_delta, stock_after,
+  store_id, product_id, type, qty_delta, stock_after,
   ref_type, ref_id, note, created_by, device_id, client_created_at
 )
 SELECT
-  a_id.val, a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
+  a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
   a_rtype.val, a_rid.val, a_note.val, a_by.val, a_dev.val, a_cat.val
-FROM unnest($1::uuid[])              WITH ORDINALITY AS a_id(val, ord)
-JOIN unnest($2::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
-JOIN unnest($3::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
-JOIN unnest($4::text[])            WITH ORDINALITY AS a_type(val, ord)  USING (ord)
-JOIN unnest($5::integer[])    WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
-JOIN unnest($6::integer[])  WITH ORDINALITY AS a_after(val, ord) USING (ord)
-JOIN unnest($7::text[])        WITH ORDINALITY AS a_rtype(val, ord) USING (ord)
-JOIN unnest($8::uuid[])          WITH ORDINALITY AS a_rid(val, ord)   USING (ord)
-JOIN unnest($9::text[])            WITH ORDINALITY AS a_note(val, ord)  USING (ord)
-JOIN unnest($10::uuid[])      WITH ORDINALITY AS a_by(val, ord)    USING (ord)
-JOIN unnest($11::uuid[])       WITH ORDINALITY AS a_dev(val, ord)   USING (ord)
-JOIN unnest($12::timestamptz[]) WITH ORDINALITY AS a_cat(val, ord) USING (ord)
+FROM unnest($1::uuid[])        WITH ORDINALITY AS a_store(val, ord)
+JOIN unnest($2::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest($3::text[])            WITH ORDINALITY AS a_type(val, ord)  USING (ord)
+JOIN unnest($4::integer[])    WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest($5::integer[])  WITH ORDINALITY AS a_after(val, ord) USING (ord)
+JOIN unnest($6::text[])        WITH ORDINALITY AS a_rtype(val, ord) USING (ord)
+JOIN unnest($7::uuid[])          WITH ORDINALITY AS a_rid(val, ord)   USING (ord)
+JOIN unnest($8::text[])            WITH ORDINALITY AS a_note(val, ord)  USING (ord)
+JOIN unnest($9::uuid[])      WITH ORDINALITY AS a_by(val, ord)    USING (ord)
+JOIN unnest($10::uuid[])       WITH ORDINALITY AS a_dev(val, ord)   USING (ord)
+JOIN unnest($11::timestamptz[]) WITH ORDINALITY AS a_cat(val, ord) USING (ord)
 `
 
 type InsertStockMovementsBatchParams struct {
-	Ids              []pgtype.UUID
 	StoreIds         []pgtype.UUID
 	ProductIds       []pgtype.UUID
 	Types            []string
@@ -566,7 +562,6 @@ type InsertStockMovementsBatchParams struct {
 
 func (q *Queries) InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error {
 	_, err := q.db.Exec(ctx, insertStockMovementsBatch,
-		arg.Ids,
 		arg.StoreIds,
 		arg.ProductIds,
 		arg.Types,
@@ -583,7 +578,7 @@ func (q *Queries) InsertStockMovementsBatch(ctx context.Context, arg InsertStock
 }
 
 const listLowStockProducts = `-- name: ListLowStockProducts :many
-SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, (p.stock < p.min_stock) AS is_low_stock,
+SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, p.category_id, p.unit_id, (p.stock < p.min_stock) AS is_low_stock,
   c.name AS category_name, u.name AS unit_name
 FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
@@ -605,8 +600,6 @@ type ListLowStockProductsRow struct {
 	Code         string
 	Barcode      string
 	Name         string
-	CategoryID   pgtype.UUID
-	UnitID       pgtype.UUID
 	BuyPrice     int64
 	SellPrice    int64
 	MinPrice     int64
@@ -621,6 +614,8 @@ type ListLowStockProductsRow struct {
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
 	ServerSeq    int64
+	CategoryID   pgtype.Int4
+	UnitID       pgtype.Int4
 	IsLowStock   bool
 	CategoryName pgtype.Text
 	UnitName     pgtype.Text
@@ -641,8 +636,6 @@ func (q *Queries) ListLowStockProducts(ctx context.Context, arg ListLowStockProd
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -657,6 +650,8 @@ func (q *Queries) ListLowStockProducts(ctx context.Context, arg ListLowStockProd
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 			&i.IsLowStock,
 			&i.CategoryName,
 			&i.UnitName,
@@ -672,7 +667,7 @@ func (q *Queries) ListLowStockProducts(ctx context.Context, arg ListLowStockProd
 }
 
 const listOversoldProducts = `-- name: ListOversoldProducts :many
-SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, (p.stock < p.min_stock) AS is_low_stock, c.name AS category_name, u.name AS unit_name
+SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, p.category_id, p.unit_id, (p.stock < p.min_stock) AS is_low_stock, c.name AS category_name, u.name AS unit_name
 FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
 LEFT JOIN units u ON u.id = p.unit_id
@@ -692,8 +687,6 @@ type ListOversoldProductsRow struct {
 	Code         string
 	Barcode      string
 	Name         string
-	CategoryID   pgtype.UUID
-	UnitID       pgtype.UUID
 	BuyPrice     int64
 	SellPrice    int64
 	MinPrice     int64
@@ -708,6 +701,8 @@ type ListOversoldProductsRow struct {
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
 	ServerSeq    int64
+	CategoryID   pgtype.Int4
+	UnitID       pgtype.Int4
 	IsLowStock   bool
 	CategoryName pgtype.Text
 	UnitName     pgtype.Text
@@ -729,8 +724,6 @@ func (q *Queries) ListOversoldProducts(ctx context.Context, arg ListOversoldProd
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -745,6 +738,8 @@ func (q *Queries) ListOversoldProducts(ctx context.Context, arg ListOversoldProd
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 			&i.IsLowStock,
 			&i.CategoryName,
 			&i.UnitName,
@@ -760,14 +755,14 @@ func (q *Queries) ListOversoldProducts(ctx context.Context, arg ListOversoldProd
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, (p.stock < p.min_stock) AS is_low_stock,
+SELECT p.id, p.store_id, p.code, p.barcode, p.name, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, p.category_id, p.unit_id, (p.stock < p.min_stock) AS is_low_stock,
   c.name AS category_name, c.slug AS category_slug,
   u.name AS unit_name
 FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
 LEFT JOIN units u ON u.id = p.unit_id
 WHERE p.store_id = $1 AND p.deleted_at IS NULL
-  AND ($2::uuid IS NULL OR p.category_id = $2::uuid)
+  AND ($2::integer IS NULL OR p.category_id = $2::integer)
   AND ($3::boolean IS NULL OR p.is_active = $3::boolean)
   AND ($4::boolean IS NULL
        OR (p.stock < p.min_stock) = $4::boolean)
@@ -792,7 +787,7 @@ LIMIT $8 OFFSET $7
 
 type ListProductsParams struct {
 	StoreID    pgtype.UUID
-	CategoryID pgtype.UUID
+	CategoryID pgtype.Int4
 	IsActive   pgtype.Bool
 	LowStock   pgtype.Bool
 	Search     pgtype.Text
@@ -807,8 +802,6 @@ type ListProductsRow struct {
 	Code         string
 	Barcode      string
 	Name         string
-	CategoryID   pgtype.UUID
-	UnitID       pgtype.UUID
 	BuyPrice     int64
 	SellPrice    int64
 	MinPrice     int64
@@ -823,6 +816,8 @@ type ListProductsRow struct {
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
 	ServerSeq    int64
+	CategoryID   pgtype.Int4
+	UnitID       pgtype.Int4
 	IsLowStock   bool
 	CategoryName pgtype.Text
 	CategorySlug pgtype.Text
@@ -853,8 +848,6 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -869,6 +862,8 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 			&i.IsLowStock,
 			&i.CategoryName,
 			&i.CategorySlug,
@@ -885,7 +880,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 }
 
 const listStockMovements = `-- name: ListStockMovements :many
-SELECT id, store_id, product_id, type, qty_delta, stock_after, ref_type, ref_id, note, created_by, device_id, client_created_at, created_at, server_seq FROM stock_movements
+SELECT store_id, product_id, type, qty_delta, stock_after, ref_type, ref_id, note, created_by, device_id, client_created_at, created_at, server_seq, id FROM stock_movements
 WHERE store_id = $1 AND product_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT $3
@@ -907,7 +902,6 @@ func (q *Queries) ListStockMovements(ctx context.Context, arg ListStockMovements
 	for rows.Next() {
 		var i StockMovement
 		if err := rows.Scan(
-			&i.ID,
 			&i.StoreID,
 			&i.ProductID,
 			&i.Type,
@@ -921,6 +915,7 @@ func (q *Queries) ListStockMovements(ctx context.Context, arg ListStockMovements
 			&i.ClientCreatedAt,
 			&i.CreatedAt,
 			&i.ServerSeq,
+			&i.ID,
 		); err != nil {
 			return nil, err
 		}
@@ -991,7 +986,7 @@ func (q *Queries) LockProductsForUpdate(ctx context.Context, arg LockProductsFor
 const setProductStock = `-- name: SetProductStock :one
 UPDATE products SET stock = $3, updated_at = now()
 WHERE store_id = $1 AND id = $2
-RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id
 `
 
 type SetProductStockParams struct {
@@ -1010,8 +1005,6 @@ func (q *Queries) SetProductStock(ctx context.Context, arg SetProductStockParams
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -1026,6 +1019,8 @@ func (q *Queries) SetProductStock(ctx context.Context, arg SetProductStockParams
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
@@ -1055,7 +1050,7 @@ const softDeleteProduct = `-- name: SoftDeleteProduct :one
 UPDATE products SET deleted_at = now(), is_active = false,
   server_seq = nextval('global_seq'), updated_at = now()
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id
 `
 
 type SoftDeleteProductParams struct {
@@ -1073,8 +1068,6 @@ func (q *Queries) SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductPa
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -1089,6 +1082,8 @@ func (q *Queries) SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductPa
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }
@@ -1117,8 +1112,8 @@ UPDATE products SET
   code        = COALESCE($1, code),
   barcode     = COALESCE($2, barcode),
   name        = COALESCE($3, name),
-  category_id = CASE WHEN $4::boolean THEN $5::uuid ELSE category_id END,
-  unit_id     = CASE WHEN $6::boolean     THEN $7::uuid     ELSE unit_id     END,
+  category_id = CASE WHEN $4::boolean THEN $5::integer ELSE category_id END,
+  unit_id     = CASE WHEN $6::boolean     THEN $7::integer     ELSE unit_id     END,
   buy_price   = COALESCE($8, buy_price),
   sell_price  = COALESCE($9, sell_price),
   min_stock   = COALESCE($10, min_stock),
@@ -1127,7 +1122,7 @@ UPDATE products SET
   description = COALESCE($13, description),
   updated_at  = now()
 WHERE store_id = $14 AND id = $15 AND deleted_at IS NULL
-RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id
 `
 
 type UpdateProductParams struct {
@@ -1135,9 +1130,9 @@ type UpdateProductParams struct {
 	Barcode     pgtype.Text
 	Name        pgtype.Text
 	SetCategory pgtype.Bool
-	CategoryID  pgtype.UUID
+	CategoryID  pgtype.Int4
 	SetUnit     pgtype.Bool
-	UnitID      pgtype.UUID
+	UnitID      pgtype.Int4
 	BuyPrice    pgtype.Int8
 	SellPrice   pgtype.Int8
 	MinStock    pgtype.Int4
@@ -1174,8 +1169,6 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -1190,6 +1183,8 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }

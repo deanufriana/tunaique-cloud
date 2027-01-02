@@ -14,9 +14,9 @@ func TestSyncChangesFromIncludesTombstones(t *testing.T) {
 	del := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
 	resp := SyncChangesFrom(domain.SyncChanges{
 		Products:          []domain.Product{{ID: uuid.NewV7(), Name: "Kopi", DeletedAt: &del}},
-		Categories:        []domain.Category{{ID: uuid.NewV7(), Name: "Minuman", DeletedAt: &del}},
-		Units:             []domain.Unit{{ID: uuid.NewV7(), Name: "Pcs", DeletedAt: &del}},
-		ExpenseCategories: []domain.ExpenseCategory{{ID: uuid.NewV7(), Name: "Listrik", DeletedAt: &del}},
+		Categories:        []domain.Category{{ID: 1, Name: "Minuman", DeletedAt: &del}},
+		Units:             []domain.Unit{{ID: 2, Name: "Pcs", DeletedAt: &del}},
+		ExpenseCategories: []domain.ExpenseCategory{{ID: 3, Name: "Listrik", DeletedAt: &del}},
 		Expenses:          []domain.Expense{{ID: uuid.NewV7(), Description: "Galon", DeletedAt: &del}},
 	}, domain.RoleOwner)
 

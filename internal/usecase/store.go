@@ -221,7 +221,7 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 		return domain.Store{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &actor.UserID,
+		StoreID: &storeID, ActorID: &actor.UserID,
 		Action: "store.update", EntityType: "store", EntityID: &storeID,
 		Before: jsonRaw(map[string]any{
 			"name": current.Name, "timezone": current.Timezone,

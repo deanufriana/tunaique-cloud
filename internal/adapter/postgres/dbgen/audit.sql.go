@@ -21,11 +21,11 @@ WHERE store_id = $1 AND id = $2
 
 type GetAuditLogParams struct {
 	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	ID      pgtype.Int8
 }
 
 type GetAuditLogRow struct {
-	ID         pgtype.UUID
+	ID         pgtype.Int8
 	StoreID    pgtype.UUID
 	ActorID    pgtype.UUID
 	Action     string
@@ -55,18 +55,17 @@ func (q *Queries) GetAuditLog(ctx context.Context, arg GetAuditLogParams) (GetAu
 
 const insertAuditLog = `-- name: InsertAuditLog :one
 INSERT INTO audit_logs (
-  id, store_id, actor_id, action, entity_type, entity_id,
+  store_id, actor_id, action, entity_type, entity_id,
   before_data, after_data, ip_address, user_agent
 ) VALUES (
-  $1, $2, $3, $4, $5, $6,
-  $7::jsonb, $8::jsonb,
-  $9::inet, $10
+  $1, $2, $3, $4, $5,
+  $6::jsonb, $7::jsonb,
+  $8::inet, $9
 )
-RETURNING id, store_id, actor_id, action, entity_type, entity_id, before_data, after_data, ip_address, user_agent, created_at
+RETURNING store_id, actor_id, action, entity_type, entity_id, before_data, after_data, ip_address, user_agent, created_at, id
 `
 
 type InsertAuditLogParams struct {
-	ID         pgtype.UUID
 	StoreID    pgtype.UUID
 	ActorID    pgtype.UUID
 	Action     string
@@ -82,7 +81,6 @@ type InsertAuditLogParams struct {
 // Named args are required here so sqlc keeps the column names instead of Column7..9.
 func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error) {
 	row := q.db.QueryRow(ctx, insertAuditLog,
-		arg.ID,
 		arg.StoreID,
 		arg.ActorID,
 		arg.Action,
@@ -95,7 +93,6 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 	)
 	var i AuditLog
 	err := row.Scan(
-		&i.ID,
 		&i.StoreID,
 		&i.ActorID,
 		&i.Action,
@@ -106,6 +103,7 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.CreatedAt,
+		&i.ID,
 	)
 	return i, err
 }
@@ -123,7 +121,7 @@ WHERE store_id = $1
   AND ($7::date IS NULL OR created_at < ($7::date + 1))
   AND ($8::timestamptz IS NULL
        OR (created_at, id) < (
-            $8::timestamptz, $9::uuid))
+            $8::timestamptz, $9::bigint))
 ORDER BY created_at DESC, id DESC
 LIMIT $10
 `
@@ -137,12 +135,12 @@ type ListAuditLogsParams struct {
 	From           pgtype.Date
 	To             pgtype.Date
 	AfterCreatedAt pgtype.Timestamptz
-	AfterID        pgtype.UUID
+	AfterID        pgtype.Int8
 	Limit          int32
 }
 
 type ListAuditLogsRow struct {
-	ID         pgtype.UUID
+	ID         pgtype.Int8
 	StoreID    pgtype.UUID
 	ActorID    pgtype.UUID
 	Action     string

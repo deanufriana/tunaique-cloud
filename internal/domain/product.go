@@ -13,8 +13,8 @@ type Product struct {
 	Code        string
 	Barcode     string
 	Name        string
-	CategoryID  *uuid.UUID
-	UnitID      *uuid.UUID
+	CategoryID  *int32
+	UnitID      *int32
 	BuyPrice    int64
 	SellPrice   int64
 	MinPrice    int64
@@ -43,7 +43,7 @@ func (p Product) LowStock() bool { return p.IsActive && p.Stock < p.MinStock }
 // ProductFilter (§9.5).
 type ProductFilter struct {
 	Search     *string
-	CategoryID *uuid.UUID
+	CategoryID *int32
 	IsActive   *bool
 	LowStock   *bool
 	Sort       string
@@ -65,8 +65,8 @@ type ProductPatch struct {
 	Code        *string
 	Barcode     *string
 	Name        *string
-	CategoryID  *uuid.UUID
-	UnitID      *uuid.UUID
+	CategoryID  *int32
+	UnitID      *int32
 	ClearFields CategoryClear
 	BuyPrice    *int64
 	SellPrice   *int64
@@ -86,7 +86,7 @@ type ProductPricingPatch struct {
 
 // ProductPriceAudit is an immutable record of a catalog price change (RBAC §6.3).
 type ProductPriceAudit struct {
-	ID          uuid.UUID
+	ID          int64
 	StoreID     uuid.UUID
 	ProductID   uuid.UUID
 	OldPrice    int64
@@ -136,7 +136,7 @@ func (m MovementType) Valid() bool {
 
 // StockMovement is an append-only, commutative ledger row (§5.4).
 type StockMovement struct {
-	ID              uuid.UUID
+	ID              int64
 	StoreID         uuid.UUID
 	ProductID       uuid.UUID
 	Type            MovementType
@@ -162,7 +162,7 @@ const (
 )
 
 type Movement struct {
-	ID              uuid.UUID
+	ID              int64
 	StoreID         uuid.UUID
 	ProductID       uuid.UUID
 	Type            MovementType
@@ -191,8 +191,8 @@ type NewProductInput struct {
 	Code         *string
 	Barcode      string
 	Name         string
-	CategoryID   *uuid.UUID
-	UnitID       *uuid.UUID
+	CategoryID   *int32
+	UnitID       *int32
 	BuyPrice     int64
 	SellPrice    int64
 	MinStock     int

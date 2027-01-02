@@ -16,7 +16,7 @@ SELECT count(*) FROM expenses
 WHERE store_id = $1 AND deleted_at IS NULL
   AND ($2::date IS NULL OR spent_on >= $2::date)
   AND ($3::date IS NULL OR spent_on <= $3::date)
-  AND ($4::uuid IS NULL OR category_id = $4::uuid)
+  AND ($4::integer IS NULL OR category_id = $4::integer)
   AND (
     $5::text IS NULL
     OR description ILIKE '%' || $5::text || '%'
@@ -28,7 +28,7 @@ type CountExpensesParams struct {
 	StoreID    pgtype.UUID
 	FromDate   pgtype.Date
 	ToDate     pgtype.Date
-	CategoryID pgtype.UUID
+	CategoryID pgtype.Int4
 	Search     pgtype.Text
 }
 
@@ -48,13 +48,13 @@ func (q *Queries) CountExpenses(ctx context.Context, arg CountExpensesParams) (i
 const countExpensesInCategory = `-- name: CountExpensesInCategory :one
 SELECT count(*) FROM expenses
 WHERE store_id = $1
-  AND category_id = $2
+  AND category_id = $2::integer
   AND deleted_at IS NULL
 `
 
 type CountExpensesInCategoryParams struct {
 	StoreID    pgtype.UUID
-	CategoryID pgtype.UUID
+	CategoryID int32
 }
 
 func (q *Queries) CountExpensesInCategory(ctx context.Context, arg CountExpensesInCategoryParams) (int64, error) {
@@ -71,13 +71,13 @@ INSERT INTO expenses (
   client_created_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id
 `
 
 type CreateExpenseParams struct {
 	ID              pgtype.UUID
 	StoreID         pgtype.UUID
-	CategoryID      pgtype.UUID
+	CategoryID      pgtype.Int4
 	CategoryName    string
 	Description     string
 	Amount          int64
@@ -108,7 +108,6 @@ func (q *Queries) CreateExpense(ctx context.Context, arg CreateExpenseParams) (E
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
-		&i.CategoryID,
 		&i.CategoryName,
 		&i.Description,
 		&i.Amount,
@@ -122,12 +121,13 @@ func (q *Queries) CreateExpense(ctx context.Context, arg CreateExpenseParams) (E
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
 	)
 	return i, err
 }
 
 const getExpense = `-- name: GetExpense :one
-SELECT id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq FROM expenses
+SELECT id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id FROM expenses
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
@@ -142,7 +142,6 @@ func (q *Queries) GetExpense(ctx context.Context, arg GetExpenseParams) (Expense
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
-		&i.CategoryID,
 		&i.CategoryName,
 		&i.Description,
 		&i.Amount,
@@ -156,25 +155,41 @@ func (q *Queries) GetExpense(ctx context.Context, arg GetExpenseParams) (Expense
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
 	)
 	return i, err
 }
 
 const getExpenseCategory = `-- name: GetExpenseCategory :one
 
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM expense_categories
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+       sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
+FROM store_expense_categories sec
+JOIN expense_categories ec ON ec.id = sec.category_id
+WHERE sec.store_id = $1 AND ec.id = $2 AND sec.deleted_at IS NULL
 `
 
 type GetExpenseCategoryParams struct {
 	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	ID      int32
+}
+
+type GetExpenseCategoryRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
 }
 
 // Expenses and expense categories CRUD (§9.8, offset pagination §8.4).
-func (q *Queries) GetExpenseCategory(ctx context.Context, arg GetExpenseCategoryParams) (ExpenseCategory, error) {
+func (q *Queries) GetExpenseCategory(ctx context.Context, arg GetExpenseCategoryParams) (GetExpenseCategoryRow, error) {
 	row := q.db.QueryRow(ctx, getExpenseCategory, arg.StoreID, arg.ID)
-	var i ExpenseCategory
+	var i GetExpenseCategoryRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -190,11 +205,11 @@ func (q *Queries) GetExpenseCategory(ctx context.Context, arg GetExpenseCategory
 }
 
 const listExpenses = `-- name: ListExpenses :many
-SELECT id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq FROM expenses
+SELECT id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id FROM expenses
 WHERE store_id = $1 AND deleted_at IS NULL
   AND ($2::date IS NULL OR spent_on >= $2::date)
   AND ($3::date IS NULL OR spent_on <= $3::date)
-  AND ($4::uuid IS NULL OR category_id = $4::uuid)
+  AND ($4::integer IS NULL OR category_id = $4::integer)
   AND (
     $5::text IS NULL
     OR description ILIKE '%' || $5::text || '%'
@@ -208,7 +223,7 @@ type ListExpensesParams struct {
 	StoreID    pgtype.UUID
 	FromDate   pgtype.Date
 	ToDate     pgtype.Date
-	CategoryID pgtype.UUID
+	CategoryID pgtype.Int4
 	Search     pgtype.Text
 	Offset     int32
 	Limit      int32
@@ -234,7 +249,6 @@ func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]E
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
-			&i.CategoryID,
 			&i.CategoryName,
 			&i.Description,
 			&i.Amount,
@@ -248,6 +262,7 @@ func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]E
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
 		); err != nil {
 			return nil, err
 		}
@@ -259,13 +274,39 @@ func (q *Queries) ListExpenses(ctx context.Context, arg ListExpensesParams) ([]E
 	return items, nil
 }
 
+const reassignExpensesCategory = `-- name: ReassignExpensesCategory :exec
+UPDATE expenses
+SET category_id = $3,
+    category_name = $4,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+WHERE store_id = $1 AND category_id = $2 AND deleted_at IS NULL
+`
+
+type ReassignExpensesCategoryParams struct {
+	StoreID      pgtype.UUID
+	CategoryID   pgtype.Int4
+	CategoryID_2 pgtype.Int4
+	CategoryName string
+}
+
+func (q *Queries) ReassignExpensesCategory(ctx context.Context, arg ReassignExpensesCategoryParams) error {
+	_, err := q.db.Exec(ctx, reassignExpensesCategory,
+		arg.StoreID,
+		arg.CategoryID,
+		arg.CategoryID_2,
+		arg.CategoryName,
+	)
+	return err
+}
+
 const softDeleteExpense = `-- name: SoftDeleteExpense :one
 UPDATE expenses
 SET deleted_at = now(),
     server_seq = nextval('global_seq'),
     updated_at = now()
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id
 `
 
 type SoftDeleteExpenseParams struct {
@@ -280,7 +321,6 @@ func (q *Queries) SoftDeleteExpense(ctx context.Context, arg SoftDeleteExpensePa
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
-		&i.CategoryID,
 		&i.CategoryName,
 		&i.Description,
 		&i.Amount,
@@ -294,28 +334,43 @@ func (q *Queries) SoftDeleteExpense(ctx context.Context, arg SoftDeleteExpensePa
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
 	)
 	return i, err
 }
 
 const softDeleteExpenseCategory = `-- name: SoftDeleteExpenseCategory :one
-UPDATE expense_categories
+UPDATE store_expense_categories sec
 SET deleted_at = now(),
     is_active = false,
     server_seq = nextval('global_seq'),
     updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
+FROM expense_categories ec
+WHERE sec.store_id = $1 AND sec.category_id = $2 AND sec.deleted_at IS NULL AND ec.id = sec.category_id
+RETURNING ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+          sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
 `
 
 type SoftDeleteExpenseCategoryParams struct {
-	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	StoreID    pgtype.UUID
+	CategoryID int32
 }
 
-func (q *Queries) SoftDeleteExpenseCategory(ctx context.Context, arg SoftDeleteExpenseCategoryParams) (ExpenseCategory, error) {
-	row := q.db.QueryRow(ctx, softDeleteExpenseCategory, arg.StoreID, arg.ID)
-	var i ExpenseCategory
+type SoftDeleteExpenseCategoryRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) SoftDeleteExpenseCategory(ctx context.Context, arg SoftDeleteExpenseCategoryParams) (SoftDeleteExpenseCategoryRow, error) {
+	row := q.db.QueryRow(ctx, softDeleteExpenseCategory, arg.StoreID, arg.CategoryID)
+	var i SoftDeleteExpenseCategoryRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -341,13 +396,13 @@ SET category_id = $3,
     server_seq = nextval('global_seq'),
     updated_at = now()
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id
 `
 
 type UpdateExpenseParams struct {
 	StoreID      pgtype.UUID
 	ID           pgtype.UUID
-	CategoryID   pgtype.UUID
+	CategoryID   pgtype.Int4
 	CategoryName string
 	Description  string
 	Amount       int64
@@ -370,7 +425,6 @@ func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (E
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
-		&i.CategoryID,
 		&i.CategoryName,
 		&i.Description,
 		&i.Amount,
@@ -384,38 +438,7 @@ func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (E
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
-	)
-	return i, err
-}
-
-const updateExpenseCategory = `-- name: UpdateExpenseCategory :one
-UPDATE expense_categories
-SET name = $3,
-    server_seq = nextval('global_seq'),
-    updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
-`
-
-type UpdateExpenseCategoryParams struct {
-	StoreID pgtype.UUID
-	ID      pgtype.UUID
-	Name    string
-}
-
-func (q *Queries) UpdateExpenseCategory(ctx context.Context, arg UpdateExpenseCategoryParams) (ExpenseCategory, error) {
-	row := q.db.QueryRow(ctx, updateExpenseCategory, arg.StoreID, arg.ID, arg.Name)
-	var i ExpenseCategory
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.Slug,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
+		&i.CategoryID,
 	)
 	return i, err
 }

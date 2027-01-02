@@ -6,7 +6,7 @@ import (
 )
 
 type Category struct {
-	ID        uuid.UUID
+	ID        int32
 	StoreID   uuid.UUID
 	Name      string
 	Slug      string
@@ -18,7 +18,7 @@ type Category struct {
 }
 
 type Unit struct {
-	ID        uuid.UUID
+	ID        int32
 	StoreID   uuid.UUID
 	Name      string
 	ServerSeq int64
@@ -28,7 +28,7 @@ type Unit struct {
 }
 
 type ExpenseCategory struct {
-	ID        uuid.UUID
+	ID        int32
 	StoreID   uuid.UUID
 	Name      string
 	Slug      string

@@ -68,49 +68,6 @@ func (q *Queries) CreateIdempotencyKey(ctx context.Context, arg CreateIdempotenc
 	return i, err
 }
 
-const createSyncConflict = `-- name: CreateSyncConflict :one
-INSERT INTO sync_conflicts (id, store_id, entity_type, entity_id, reason, local_payload, remote_payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, store_id, entity_type, entity_id, reason, local_payload, remote_payload, resolved_at, resolved_by, created_at
-`
-
-type CreateSyncConflictParams struct {
-	ID            pgtype.UUID
-	StoreID       pgtype.UUID
-	EntityType    string
-	EntityID      pgtype.UUID
-	Reason        string
-	LocalPayload  []byte
-	RemotePayload []byte
-}
-
-// §7.7: record offline oversells; caller ignores errors.
-func (q *Queries) CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error) {
-	row := q.db.QueryRow(ctx, createSyncConflict,
-		arg.ID,
-		arg.StoreID,
-		arg.EntityType,
-		arg.EntityID,
-		arg.Reason,
-		arg.LocalPayload,
-		arg.RemotePayload,
-	)
-	var i SyncConflict
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.EntityType,
-		&i.EntityID,
-		&i.Reason,
-		&i.LocalPayload,
-		&i.RemotePayload,
-		&i.ResolvedAt,
-		&i.ResolvedBy,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const deleteIdempotencyKeysBefore = `-- name: DeleteIdempotencyKeysBefore :execrows
 DELETE FROM idempotency_keys WHERE created_at < $1
 `

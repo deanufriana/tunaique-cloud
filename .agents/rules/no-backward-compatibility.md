@@ -13,7 +13,7 @@ Always prefer a **clean break and complete realignment** of all affected code ac
 ### 1. No Compatibility Shims or Legacy Aliases
 - Do not maintain deprecated query parameters, dual routing paths (e.g. supporting both `/api/v1/old-endpoint` and `/api/v1/new-endpoint`), or alias exports for old patterns.
 - When an interface, DTO, domain struct, or repository signature changes, update all consumers, implementations, and mocks across the codebase directly.
-- Do not leave deprecated struct fields marked with `deprecated` tags or keep duplicate handler parameters to support older clients unless explicitly mandated by a documented API deprecation window in `docs/PRD-BACKEND.md`.
+- Do not leave deprecated struct fields marked with `deprecated` tags or keep duplicate handler parameters to support older clients unless `docs/openapi.yaml` documents an active API deprecation window.
 
 ### 2. No Loose Heuristic Fallbacks or Silent Coercions
 - Do not write defensive regexes, loose string parsers, or silent fallback heuristics to tolerate malformed inputs when an exact typed contract exists.
@@ -35,5 +35,5 @@ Always prefer a **clean break and complete realignment** of all affected code ac
 
 ### 5. Clean Deprecation and Dead Code Removal
 - When a new repository method, usecase, or helper replaces an older one, delete the old implementation and its tests completely.
-- Do not keep dead code, commented-out code, or unused environment variables around as speculative "future seams" (see `AGENTS.md` Known dead code).
+- Do not keep dead code, commented-out code, or unused environment variables around as speculative "future seams" (see `README.md#known-limits`).
 - Keep `.env.example`, `config.go`, and documentation aligned when environment flags or configurations are removed or renamed.

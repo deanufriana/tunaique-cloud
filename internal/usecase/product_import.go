@@ -46,8 +46,8 @@ func (s *productService) ImportProducts(
 	report := ImportReport{Total: len(rows), Errors: []RowError{}}
 	valid := make([]parsedRow, 0, len(rows))
 
-	categories := map[string]uuid.UUID{}
-	units := map[string]uuid.UUID{}
+	categories := map[string]int32{}
+	units := map[string]int32{}
 	codes := map[string]bool{}
 
 	for _, r := range rows {
@@ -142,7 +142,7 @@ func (s *productService) ImportProducts(
 			if r.stock > 0 {
 				// Opening stock goes through Stock.ApplyStockChange (§10.2).
 				if _, err := repos.Stock.ApplyStockChange(ctx, domain.Movement{
-					ID: uuid.NewV7(), StoreID: actor.StoreID, ProductID: id,
+					StoreID: actor.StoreID, ProductID: id,
 					Type: domain.MovementInitial, QtyDelta: r.stock,
 					RefType: "import", Note: "import stok awal",
 					CreatedBy: &actor.UserID, Mode: domain.MovementOnline,
@@ -170,7 +170,7 @@ func (s *productService) ImportProducts(
 	}
 
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "product.import", EntityType: "product",
 		After: jsonRaw(map[string]any{
 			"total": report.Total, "success": report.Success, "failed": report.Failed,
@@ -216,8 +216,8 @@ func (r *ImportReport) fail(row int, field, msg, value string) {
 }
 
 func ensureCategory(
-	ctx context.Context, repos repository.Repository, storeID uuid.UUID, name string, cache map[string]uuid.UUID,
-) (*uuid.UUID, error) {
+	ctx context.Context, repos repository.Repository, storeID uuid.UUID, name string, cache map[string]int32,
+) (*int32, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, nil
@@ -234,18 +234,8 @@ func ensureCategory(
 	if !errors.Is(err, domain.ErrNotFound) {
 		return nil, err
 	}
-	slug, err := UniqueSlug(Slugify(name), func(candidate string) (bool, error) {
-		_, err := repos.Category.GetBySlug(ctx, storeID, candidate)
-		if errors.Is(err, domain.ErrNotFound) {
-			return false, nil
-		}
-		return err == nil, err
-	})
-	if err != nil {
-		return nil, err
-	}
 	created, err := repos.Category.Create(ctx, domain.Category{
-		ID: uuid.NewV7(), StoreID: storeID, Name: name, Slug: slug,
+		StoreID: storeID, Name: name, Slug: Slugify(name),
 	})
 	if err != nil {
 		return nil, err
@@ -255,8 +245,8 @@ func ensureCategory(
 }
 
 func ensureUnit(
-	ctx context.Context, repos repository.Repository, storeID uuid.UUID, name string, cache map[string]uuid.UUID,
-) (*uuid.UUID, error) {
+	ctx context.Context, repos repository.Repository, storeID uuid.UUID, name string, cache map[string]int32,
+) (*int32, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, nil
@@ -274,7 +264,7 @@ func ensureUnit(
 		return nil, err
 	}
 	created, err := repos.Unit.Create(ctx, domain.Unit{
-		ID: uuid.NewV7(), StoreID: storeID, Name: name,
+		StoreID: storeID, Name: name,
 	})
 	if err != nil {
 		return nil, err

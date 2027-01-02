@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,6 +21,26 @@ type CatalogueHandler struct {
 
 func NewCatalogueHandler(cat usecase.CatalogueUsecase, maxPerPage int) *CatalogueHandler {
 	return &CatalogueHandler{cat: cat, maxPerPage: maxPerPage}
+}
+
+func (h *CatalogueHandler) SuggestCategories(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	names, err := h.cat.SuggestCategoryNames(c.Request.Context(), middleware.MustActor(c), c.Query("q"), limit)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": names})
+}
+
+func (h *CatalogueHandler) SuggestUnits(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	names, err := h.cat.SuggestUnitNames(c.Request.Context(), middleware.MustActor(c), c.Query("q"), limit)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": names})
 }
 
 func (h *CatalogueHandler) ListCategories(c *gin.Context) {
@@ -69,7 +90,7 @@ func (h *CatalogueHandler) CreateCategory(c *gin.Context) {
 func (h *CatalogueHandler) UpdateCategory(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}
@@ -89,7 +110,7 @@ func (h *CatalogueHandler) UpdateCategory(c *gin.Context) {
 func (h *CatalogueHandler) DeleteCategory(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}
@@ -147,7 +168,7 @@ func (h *CatalogueHandler) CreateUnit(c *gin.Context) {
 func (h *CatalogueHandler) UpdateUnit(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}
@@ -167,7 +188,7 @@ func (h *CatalogueHandler) UpdateUnit(c *gin.Context) {
 func (h *CatalogueHandler) DeleteUnit(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}

@@ -143,7 +143,7 @@ func (s *adminService) ProvisionTenant(
 			return fmt.Errorf("create entitlement: %w", err)
 		}
 		return audit(ctx, repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &auth.Actor.UserID,
+			StoreID: &store.ID, ActorID: &auth.Actor.UserID,
 			Action: "store.create", EntityType: "store", EntityID: &store.ID,
 			After: jsonRaw(map[string]any{
 				"name": store.Name, "owner": owner.Username, "source": "manual",

@@ -253,11 +253,13 @@ func New(d Deps) *gin.Engine {
 	// categories & units (§9.4)
 	catalogue := authed.Group("", requireStore)
 	catalogue.GET("/categories", hs.catalogue.ListCategories)
+	catalogue.GET("/categories/suggestions", hs.catalogue.SuggestCategories)
 	catalogue.POST("/categories", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.CreateCategory)
 	catalogue.PATCH("/categories/:id", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.UpdateCategory)
 	catalogue.DELETE("/categories/:id", adminOnly, hs.catalogue.DeleteCategory)
 
 	catalogue.GET("/units", hs.catalogue.ListUnits)
+	catalogue.GET("/units/suggestions", hs.catalogue.SuggestUnits)
 	catalogue.POST("/units", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.CreateUnit)
 	catalogue.PATCH("/units/:id", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.UpdateUnit)
 	catalogue.DELETE("/units/:id", adminOnly, hs.catalogue.DeleteUnit)

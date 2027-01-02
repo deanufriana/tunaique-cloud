@@ -36,7 +36,7 @@ INSERT INTO stores (
   $14::text, $15::text,
   $16::text
 )
-RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at
+RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at, settings
 `
 
 type CreateStoreParams struct {
@@ -102,12 +102,13 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Settings,
 	)
 	return i, err
 }
 
 const getStore = `-- name: GetStore :one
-SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at, settings FROM stores
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -136,12 +137,13 @@ func (q *Queries) GetStore(ctx context.Context, id pgtype.UUID) (Store, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Settings,
 	)
 	return i, err
 }
 
 const getStoreBySlug = `-- name: GetStoreBySlug :one
-SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at, settings FROM stores
 WHERE lower(slug) = lower($1) AND deleted_at IS NULL
 `
 
@@ -170,12 +172,25 @@ func (q *Queries) GetStoreBySlug(ctx context.Context, lower string) (Store, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Settings,
 	)
 	return i, err
 }
 
+const getStoreSettings = `-- name: GetStoreSettings :one
+SELECT settings FROM stores
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetStoreSettings(ctx context.Context, id pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getStoreSettings, id)
+	var settings []byte
+	err := row.Scan(&settings)
+	return settings, err
+}
+
 const listAllStores = `-- name: ListAllStores :many
-SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at, settings FROM stores
 WHERE deleted_at IS NULL
 ORDER BY created_at
 `
@@ -211,50 +226,7 @@ func (q *Queries) ListAllStores(ctx context.Context) ([]Store, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSettings = `-- name: ListSettings :many
-SELECT id, store_id, group_name, key, value, created_at, updated_at FROM settings
-WHERE store_id = $1
-  AND ($2::text = '' OR group_name = $2::text)
-  AND ($3::text IS NULL OR key = $3::text)
-ORDER BY group_name, key
-`
-
-type ListSettingsParams struct {
-	StoreID   pgtype.UUID
-	GroupName string
-	Key       pgtype.Text
-}
-
-// An EMPTY group_name means every group. GET /settings composes all of them into one document,
-// and a query per group would be five round trips to build one response.
-func (q *Queries) ListSettings(ctx context.Context, arg ListSettingsParams) ([]Setting, error) {
-	rows, err := q.db.Query(ctx, listSettings, arg.StoreID, arg.GroupName, arg.Key)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Setting{}
-	for rows.Next() {
-		var i Setting
-		if err := rows.Scan(
-			&i.ID,
-			&i.StoreID,
-			&i.GroupName,
-			&i.Key,
-			&i.Value,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +239,7 @@ func (q *Queries) ListSettings(ctx context.Context, arg ListSettingsParams) ([]S
 }
 
 const listStoresForUser = `-- name: ListStoresForUser :many
-SELECT s.id, s.name, s.slug, s.address, s.city, s.province, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.registration_source, s.is_active, s.created_at, s.updated_at, s.deleted_at, m.role, m.status AS member_status
+SELECT s.id, s.name, s.slug, s.address, s.city, s.province, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.registration_source, s.is_active, s.created_at, s.updated_at, s.deleted_at, s.settings, m.role, m.status AS member_status
 FROM store_members m
 JOIN stores s ON s.id = m.store_id
 WHERE m.user_id = $1 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
@@ -296,6 +268,7 @@ type ListStoresForUserRow struct {
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
 	DeletedAt          pgtype.Timestamptz
+	Settings           []byte
 	Role               string
 	MemberStatus       string
 }
@@ -331,6 +304,7 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.Settings,
 			&i.Role,
 			&i.MemberStatus,
 		); err != nil {
@@ -418,7 +392,7 @@ UPDATE stores SET
   is_active      = COALESCE($16, is_active),
   updated_at     = now()
 WHERE id = $17 AND deleted_at IS NULL
-RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at
+RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at, settings
 `
 
 type UpdateStoreParams struct {
@@ -484,49 +458,38 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Settings,
 	)
 	return i, err
 }
 
-const upsertSetting = `-- name: UpsertSetting :one
-INSERT INTO settings (id, store_id, group_name, key, value)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (store_id, group_name, key)
-DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-RETURNING id, store_id, group_name, key, value
+const upsertStoreSettingKey = `-- name: UpsertStoreSettingKey :exec
+UPDATE stores
+SET settings = jsonb_set(
+      CASE WHEN settings ? $1::text THEN settings
+           ELSE jsonb_set(settings, ARRAY[$1::text], '{}'::jsonb, true)
+      END,
+      ARRAY[$1::text, $2::text],
+      $3::jsonb,
+      true
+    ),
+    updated_at = now()
+WHERE id = $4::uuid AND deleted_at IS NULL
 `
 
-type UpsertSettingParams struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
+type UpsertStoreSettingKeyParams struct {
 	GroupName string
 	Key       string
 	Value     []byte
-}
-
-type UpsertSettingRow struct {
 	ID        pgtype.UUID
-	StoreID   pgtype.UUID
-	GroupName string
-	Key       string
-	Value     []byte
 }
 
-func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) (UpsertSettingRow, error) {
-	row := q.db.QueryRow(ctx, upsertSetting,
-		arg.ID,
-		arg.StoreID,
+func (q *Queries) UpsertStoreSettingKey(ctx context.Context, arg UpsertStoreSettingKeyParams) error {
+	_, err := q.db.Exec(ctx, upsertStoreSettingKey,
 		arg.GroupName,
 		arg.Key,
 		arg.Value,
+		arg.ID,
 	)
-	var i UpsertSettingRow
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.GroupName,
-		&i.Key,
-		&i.Value,
-	)
-	return i, err
+	return err
 }

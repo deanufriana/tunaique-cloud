@@ -226,7 +226,7 @@ func (r *reportRepo) InventoryAlerts(
 			Barcode: row.Barcode, Name: row.Name, BuyPrice: row.BuyPrice,
 			SellPrice: row.SellPrice, Stock: int(row.Stock), MinStock: int(row.MinStock),
 			IsActive: row.IsActive, ImageURL: row.ImageUrl, Description: row.Description,
-			CategoryID: uuidPtr(row.CategoryID), UnitID: uuidPtr(row.UnitID),
+			CategoryID: fromInt4(row.CategoryID), UnitID: fromInt4(row.UnitID),
 			CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 		}
 		out = append(out, repository.AlertProduct{

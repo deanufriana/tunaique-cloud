@@ -306,7 +306,7 @@ func (q *Queries) ReportExpenseTrend(ctx context.Context, arg ReportExpenseTrend
 
 const reportInventoryAlerts = `-- name: ReportInventoryAlerts :many
 SELECT
-  p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq,
+  p.id, p.store_id, p.code, p.barcode, p.name, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq, p.category_id, p.unit_id,
   (p.stock < p.min_stock) AS is_low_stock,
   c.name AS category_name, u.name AS unit_name,
   CASE
@@ -330,8 +330,6 @@ type ReportInventoryAlertsRow struct {
 	Code         string
 	Barcode      string
 	Name         string
-	CategoryID   pgtype.UUID
-	UnitID       pgtype.UUID
 	BuyPrice     int64
 	SellPrice    int64
 	MinPrice     int64
@@ -346,6 +344,8 @@ type ReportInventoryAlertsRow struct {
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
 	ServerSeq    int64
+	CategoryID   pgtype.Int4
+	UnitID       pgtype.Int4
 	IsLowStock   bool
 	CategoryName pgtype.Text
 	UnitName     pgtype.Text
@@ -367,8 +367,6 @@ func (q *Queries) ReportInventoryAlerts(ctx context.Context, storeID pgtype.UUID
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -383,6 +381,8 @@ func (q *Queries) ReportInventoryAlerts(ctx context.Context, storeID pgtype.UUID
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 			&i.IsLowStock,
 			&i.CategoryName,
 			&i.UnitName,

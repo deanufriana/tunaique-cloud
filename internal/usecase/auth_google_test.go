@@ -164,13 +164,13 @@ func (r *stubGoogleMemberRepo) ListByUser(_ context.Context, userID uuid.UUID) (
 
 type stubNoopCatalogRepo struct{ repository.CatalogueRepo }
 
-func (stubNoopCatalogRepo) CreateCategory(context.Context, uuid.UUID, uuid.UUID, string, string) error {
+func (stubNoopCatalogRepo) CreateCategory(context.Context, uuid.UUID, string, string) error {
 	return nil
 }
-func (stubNoopCatalogRepo) CreateUnit(context.Context, uuid.UUID, uuid.UUID, string) error {
+func (stubNoopCatalogRepo) CreateUnit(context.Context, uuid.UUID, string) error {
 	return nil
 }
-func (stubNoopCatalogRepo) CreateExpenseCategory(context.Context, uuid.UUID, uuid.UUID, string, string) error {
+func (stubNoopCatalogRepo) CreateExpenseCategory(context.Context, uuid.UUID, string, string) error {
 	return nil
 }
 

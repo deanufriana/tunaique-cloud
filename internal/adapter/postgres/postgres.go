@@ -13,12 +13,10 @@ import (
 
 // Aliases keep the mappers in convert.go readable.
 type (
-	dbgenStore    = dbgen.Store
-	dbgenUser     = dbgen.User
-	dbgenMember   = dbgen.StoreMember
-	dbgenDevice   = dbgen.Device
-	dbgenCategory = dbgen.Category
-	dbgenUnit     = dbgen.Unit
+	dbgenStore  = dbgen.Store
+	dbgenUser   = dbgen.User
+	dbgenMember = dbgen.StoreMember
+	dbgenDevice = dbgen.Device
 )
 
 type DB struct {

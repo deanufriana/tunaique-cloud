@@ -74,18 +74,18 @@ type stubExpenseCatRepo struct {
 	expenseCount int64
 }
 
-func (s *stubExpenseCatRepo) Get(_ context.Context, _, _ uuid.UUID) (domain.ExpenseCategory, error) {
-	if s.cat.ID == uuid.Nil() {
+func (s *stubExpenseCatRepo) Get(_ context.Context, _ uuid.UUID, _ int32) (domain.ExpenseCategory, error) {
+	if s.cat.ID == 0 {
 		return domain.ExpenseCategory{}, domain.ErrNotFound
 	}
 	return s.cat, nil
 }
 
-func (s *stubExpenseCatRepo) CountExpensesIn(_ context.Context, _, _ uuid.UUID) (int64, error) {
+func (s *stubExpenseCatRepo) CountExpensesIn(_ context.Context, _ uuid.UUID, _ int32) (int64, error) {
 	return s.expenseCount, nil
 }
 
-func (s *stubExpenseCatRepo) SoftDelete(_ context.Context, _, _ uuid.UUID) (domain.ExpenseCategory, error) {
+func (s *stubExpenseCatRepo) SoftDelete(_ context.Context, _ uuid.UUID, _ int32) (domain.ExpenseCategory, error) {
 	return s.cat, nil
 }
 
@@ -97,7 +97,7 @@ func newTestExpenseService(now time.Time, expRepo *stubExpenseRepo, catRepo *stu
 		Audit:           &expStubAuditRepo{},
 		Expense:         expRepo,
 		ExpenseCategory: catRepo,
-	})
+	}, nil)
 	svc.now = func() time.Time { return now }
 	return svc
 }
@@ -173,7 +173,7 @@ func TestExpenseListDefaultsToStoreMonth(t *testing.T) {
 
 func TestExpenseDeleteGuards(t *testing.T) {
 	now := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
-	catID := uuid.NewV7()
+	catID := int32(42)
 	catRepo := &stubExpenseCatRepo{
 		cat:          domain.ExpenseCategory{ID: catID, Name: "Listrik"},
 		expenseCount: 2,

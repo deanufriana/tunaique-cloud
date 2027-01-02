@@ -299,7 +299,6 @@ func (s *billingService) CheckoutAllBranches(ctx context.Context, actor domain.A
 		totalAmount += itemAmount
 		totalSeats += seats
 		items = append(items, domain.BillingOrderItem{
-			ID:          uuid.New(),
 			OrderID:     orderID,
 			StoreID:     st.ID,
 			DeviceSeats: seats,

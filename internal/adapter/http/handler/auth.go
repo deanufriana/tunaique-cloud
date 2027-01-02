@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -459,6 +460,29 @@ func pathUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 		return uuid.Nil(), false
 	}
 	return id, true
+}
+
+func pathInt32(c *gin.Context, name string) (int32, bool) {
+	v, err := strconv.ParseInt(strings.TrimSpace(c.Param(name)), 10, 32)
+	if err != nil || v <= 0 {
+		httpx.Fail(c, domain.NewValidation("invalid identifier",
+			domain.FieldError{Field: name, Message: "must be a positive integer"}))
+		return 0, false
+	}
+	return int32(v), true
+}
+
+func parseOptionalInt32(field string, raw *string) (*int32, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(*raw), 10, 32)
+	if err != nil || v <= 0 {
+		return nil, domain.NewValidation(field+" must be a positive integer",
+			domain.FieldError{Field: field, Message: "must be a positive integer"})
+	}
+	id := int32(v)
+	return &id, nil
 }
 
 func rolePtr(s *string) *domain.Role {

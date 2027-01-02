@@ -42,11 +42,48 @@ const canWrite = computed(() => auth.hasMinRole("admin"));
 const creating = ref(false);
 const editingId = ref<string | null>(null);
 const draftName = ref("");
+const suggestions = ref<string[]>([]);
+let suggestTimer: ReturnType<typeof setTimeout> | null = null;
 const saving = ref(false);
 const confirmDeleteId = ref<string | null>(null);
 const deleting = ref(false);
 
 const items = computed(() => (props.tab === "categories" ? categories.value : units.value));
+
+const filteredSuggestions = computed(() => {
+  const existing = new Set(items.value.map((i) => i.name.trim().toLowerCase()));
+  return suggestions.value.filter((name) => !existing.has(name.trim().toLowerCase()));
+});
+
+async function fetchSuggestions(query: string) {
+  if (!creating.value) {
+    suggestions.value = [];
+    return;
+  }
+  const base = props.tab === "categories" ? "/categories" : "/units";
+  const q = query.trim();
+  const url = q
+    ? `${base}/suggestions?q=${encodeURIComponent(q)}&limit=10`
+    : `${base}/suggestions?limit=10`;
+  try {
+    const res = await auth.api<{ data: string[] }>(url);
+    suggestions.value = res.data ?? [];
+  } catch {
+    suggestions.value = [];
+  }
+}
+
+function scheduleSuggestions(query: string) {
+  if (suggestTimer) clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(() => {
+    void fetchSuggestions(query);
+  }, 180);
+}
+
+function pickSuggestion(name: string) {
+  draftName.value = name;
+  void saveItem();
+}
 
 async function loadData() {
   loading.value = true;
@@ -69,6 +106,8 @@ function cancelInline() {
   creating.value = false;
   editingId.value = null;
   draftName.value = "";
+  suggestions.value = [];
+  if (suggestTimer) clearTimeout(suggestTimer);
   error.value = "";
 }
 
@@ -78,6 +117,7 @@ async function openCreate() {
   creating.value = true;
   draftName.value = "";
   error.value = "";
+  void fetchSuggestions("");
   await nextTick();
   document.getElementById("catalogue-inline-input")?.focus();
 }
@@ -150,6 +190,10 @@ async function confirmDelete(id: string) {
   }
 }
 
+watch(draftName, (val) => {
+  if (creating.value) scheduleSuggestions(val);
+});
+
 watch(
   () => props.tab,
   () => {
@@ -194,6 +238,18 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                 @keydown.enter.prevent="saveItem"
                 @keydown.esc.prevent="cancelInline"
               />
+              <div v-if="filteredSuggestions.length > 0" class="mt-1.5 flex flex-wrap gap-1">
+                <button
+                  v-for="name in filteredSuggestions"
+                  :key="name"
+                  type="button"
+                  :disabled="saving"
+                  class="rounded-sm border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+                  @click="pickSuggestion(name)"
+                >
+                  + {{ name }}
+                </button>
+              </div>
             </TableCell>
             <TableCell class="text-right whitespace-nowrap space-x-1">
               <Button size="sm" :disabled="saving" @click="saveItem">

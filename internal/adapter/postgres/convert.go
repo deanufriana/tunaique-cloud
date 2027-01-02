@@ -110,6 +110,20 @@ func boolOrNil(b *bool) pgtype.Bool {
 
 // int32OrNil maps an optional int64 onto a SQL integer, which is what every count and width
 // column in this schema uses.
+func int4OrNil(v *int32) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *v, Valid: true}
+}
+
+func fromInt4(v pgtype.Int4) *int32 {
+	if !v.Valid {
+		return nil
+	}
+	return new(v.Int32)
+}
+
 func int32OrNil(v *int64) pgtype.Int4 {
 	if v == nil {
 		return pgtype.Int4{}
@@ -274,29 +288,63 @@ func deviceFrom(r dbgenDevice) domain.Device {
 	}
 }
 
-func categoryFrom(r dbgenCategory) domain.Category {
+func categoryFromRow(
+	id int32,
+	storeID pgtype.UUID,
+	name, slug string,
+	isActive bool,
+	createdAt, updatedAt, deletedAt pgtype.Timestamptz,
+	serverSeq int64,
+) domain.Category {
 	return domain.Category{
-		ID:        mustUUID(r.ID),
-		StoreID:   mustUUID(r.StoreID),
-		Name:      r.Name,
-		Slug:      r.Slug,
-		IsActive:  r.IsActive,
-		ServerSeq: r.ServerSeq,
-		CreatedAt: r.CreatedAt.Time.UTC(),
-		UpdatedAt: r.UpdatedAt.Time.UTC(),
-		DeletedAt: tsPtr(r.DeletedAt),
+		ID:        id,
+		StoreID:   mustUUID(storeID),
+		Name:      name,
+		Slug:      slug,
+		IsActive:  isActive,
+		ServerSeq: serverSeq,
+		CreatedAt: createdAt.Time.UTC(),
+		UpdatedAt: updatedAt.Time.UTC(),
+		DeletedAt: tsPtr(deletedAt),
 	}
 }
 
-func unitFrom(r dbgenUnit) domain.Unit {
+func unitFromRow(
+	id int32,
+	storeID pgtype.UUID,
+	name string,
+	createdAt, updatedAt, deletedAt pgtype.Timestamptz,
+	serverSeq int64,
+) domain.Unit {
 	return domain.Unit{
-		ID:        mustUUID(r.ID),
-		StoreID:   mustUUID(r.StoreID),
-		Name:      r.Name,
-		ServerSeq: r.ServerSeq,
-		CreatedAt: r.CreatedAt.Time.UTC(),
-		UpdatedAt: r.UpdatedAt.Time.UTC(),
-		DeletedAt: tsPtr(r.DeletedAt),
+		ID:        id,
+		StoreID:   mustUUID(storeID),
+		Name:      name,
+		ServerSeq: serverSeq,
+		CreatedAt: createdAt.Time.UTC(),
+		UpdatedAt: updatedAt.Time.UTC(),
+		DeletedAt: tsPtr(deletedAt),
+	}
+}
+
+func expenseCategoryFromRow(
+	id int32,
+	storeID pgtype.UUID,
+	name, slug string,
+	isActive bool,
+	createdAt, updatedAt, deletedAt pgtype.Timestamptz,
+	serverSeq int64,
+) domain.ExpenseCategory {
+	return domain.ExpenseCategory{
+		ID:        id,
+		StoreID:   mustUUID(storeID),
+		Name:      name,
+		Slug:      slug,
+		IsActive:  isActive,
+		ServerSeq: serverSeq,
+		CreatedAt: createdAt.Time.UTC(),
+		UpdatedAt: updatedAt.Time.UTC(),
+		DeletedAt: tsPtr(deletedAt),
 	}
 }
 

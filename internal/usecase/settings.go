@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"uuid"
 
 	"tunaique-cloud/internal/domain"
 	"tunaique-cloud/internal/pkg/invoice"
@@ -399,7 +398,7 @@ func (s *settingsService) Update(
 				return err
 			}
 			rows = append(rows, repository.SettingRow{
-				ID: uuid.NewV7(), StoreID: actor.StoreID,
+				StoreID:   actor.StoreID,
 				GroupName: group, Key: key, Value: raw,
 			})
 			return nil
@@ -539,7 +538,7 @@ func (s *settingsService) Update(
 				set("nmid", *patch.NMID)
 			}
 			_ = audit(ctx, repos, AuthInput{Actor: actor}, repository.AuditEntry{
-				ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+				StoreID: &actor.StoreID, ActorID: &actor.UserID,
 				Action: "settings.update", EntityType: "settings", EntityID: &actor.StoreID,
 				After: jsonRaw(after),
 			})

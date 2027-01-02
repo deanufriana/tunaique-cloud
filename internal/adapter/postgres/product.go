@@ -24,8 +24,8 @@ func (r *productRepo) Create(ctx context.Context, p domain.Product) (domain.Prod
 		Code:        p.Code,
 		Barcode:     p.Barcode,
 		Name:        p.Name,
-		CategoryID:  uuidOrNil(deref(p.CategoryID)),
-		UnitID:      uuidOrNil(deref(p.UnitID)),
+		CategoryID:  int4OrNil(p.CategoryID),
+		UnitID:      int4OrNil(p.UnitID),
 		BuyPrice:    p.BuyPrice,
 		SellPrice:   p.SellPrice,
 		Stock:       int32(p.Stock),
@@ -102,7 +102,7 @@ func (r *productRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Prod
 
 	rows, err := r.q.ListProducts(ctx, dbgen.ListProductsParams{
 		StoreID:    toUUID(storeID),
-		CategoryID: uuidOrNil(deref(f.CategoryID)),
+		CategoryID: int4OrNil(f.CategoryID),
 		IsActive:   boolOrNil(f.IsActive),
 		LowStock:   boolOrNil(f.LowStock),
 		Search:     textOrNil(f.Search),
@@ -115,7 +115,7 @@ func (r *productRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Prod
 	}
 	total, err := r.q.CountProductsFiltered(ctx, dbgen.CountProductsFilteredParams{
 		StoreID:    toUUID(storeID),
-		CategoryID: uuidOrNil(deref(f.CategoryID)),
+		CategoryID: int4OrNil(f.CategoryID),
 		IsActive:   boolOrNil(f.IsActive),
 		LowStock:   boolOrNil(f.LowStock),
 		Search:     textOrNil(f.Search),
@@ -137,7 +137,7 @@ func (r *productRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Prod
 func (r *productRepo) Export(ctx context.Context, storeID uuid.UUID, f domain.ProductFilter) ([]domain.Product, error) {
 	rows, err := r.q.ListProducts(ctx, dbgen.ListProductsParams{
 		StoreID:    toUUID(storeID),
-		CategoryID: uuidOrNil(deref(f.CategoryID)),
+		CategoryID: int4OrNil(f.CategoryID),
 		IsActive:   boolOrNil(f.IsActive),
 		LowStock:   boolOrNil(f.LowStock),
 		Search:     textOrNil(f.Search),
@@ -209,8 +209,8 @@ func (r *productRepo) Update(ctx context.Context, storeID, id uuid.UUID, p domai
 		Code:        textOrNil(p.Code),
 		Barcode:     textOrNil(p.Barcode),
 		Name:        textOrNil(p.Name),
-		CategoryID:  uuidOrNil(deref(p.CategoryID)),
-		UnitID:      uuidOrNil(deref(p.UnitID)),
+		CategoryID:  int4OrNil(p.CategoryID),
+		UnitID:      int4OrNil(p.UnitID),
 		SetCategory: pgtype.Bool{Bool: p.ClearFields.Category, Valid: true},
 		SetUnit:     pgtype.Bool{Bool: p.ClearFields.Unit, Valid: true},
 		BuyPrice:    int64OrNil(p.BuyPrice),
@@ -268,8 +268,8 @@ func productFrom(row dbgen.Product) domain.Product {
 		Code:        row.Code,
 		Barcode:     row.Barcode,
 		Name:        row.Name,
-		CategoryID:  uuidPtr(row.CategoryID),
-		UnitID:      uuidPtr(row.UnitID),
+		CategoryID:  fromInt4(row.CategoryID),
+		UnitID:      fromInt4(row.UnitID),
 		BuyPrice:    row.BuyPrice,
 		SellPrice:   row.SellPrice,
 		MinPrice:    row.MinPrice,
@@ -294,7 +294,7 @@ func productFrom(row dbgen.Product) domain.Product {
 // copy lives here rather than being repeated at each call site.
 func productListRow(
 	id, storeID pgtype.UUID, code, barcode, name string,
-	categoryID, unitID pgtype.UUID,
+	categoryID, unitID pgtype.Int4,
 	buyPrice, sellPrice int64, stock, minStock int32,
 	isActive bool, imageURL, description string,
 	createdAt, updatedAt pgtype.Timestamptz, serverSeq int64,
@@ -306,8 +306,8 @@ func productListRow(
 		Code:         code,
 		Barcode:      barcode,
 		Name:         name,
-		CategoryID:   uuidPtr(categoryID),
-		UnitID:       uuidPtr(unitID),
+		CategoryID:   fromInt4(categoryID),
+		UnitID:       fromInt4(unitID),
 		BuyPrice:     buyPrice,
 		SellPrice:    sellPrice,
 		Stock:        int(stock),
@@ -384,7 +384,6 @@ func (r *productRepo) UpdatePricing(
 	}
 
 	auditRow, err := r.q.CreateProductPriceAudit(ctx, dbgen.CreateProductPriceAuditParams{
-		ID:          toUUID(uuid.NewV7()),
 		StoreID:     toUUID(storeID),
 		ProductID:   toUUID(id),
 		OldPrice:    current.SellPrice,
@@ -399,7 +398,7 @@ func (r *productRepo) UpdatePricing(
 	}
 
 	return productFrom(updated), domain.ProductPriceAudit{
-		ID:          mustUUID(auditRow.ID),
+		ID:          auditRow.ID.Int64,
 		StoreID:     mustUUID(auditRow.StoreID),
 		ProductID:   mustUUID(auditRow.ProductID),
 		OldPrice:    auditRow.OldPrice,

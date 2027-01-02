@@ -77,7 +77,7 @@ func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth
 	ident, err := s.cfg.GoogleVerifier.Verify(ctx, idToken)
 	if err != nil {
 		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), Action: "auth.google_login_failed",
+			Action:     "auth.google_login_failed",
 			EntityType: "user", After: jsonRaw(map[string]any{"reason": "invalid_token"}),
 		})
 		return nil, domain.ErrInvalidCredentials
@@ -140,7 +140,7 @@ func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth
 		action = "auth.google_register"
 	}
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &user.ID, Action: action,
+		ActorID: &user.ID, Action: action,
 		EntityType: "user", EntityID: &user.ID,
 	})
 	return s.issue(ctx, user.ID, auth)
@@ -193,7 +193,7 @@ func (s *authService) LinkGoogle(ctx context.Context, userID uuid.UUID, idToken 
 	}
 
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &userID, Action: "auth.google_link",
+		ActorID: &userID, Action: "auth.google_link",
 		EntityType: "user", EntityID: &userID,
 		After: jsonRaw(map[string]any{"email": strings.ToLower(strings.TrimSpace(ident.Email))}),
 	})

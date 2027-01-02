@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"time"
-	"uuid"
 
 	"github.com/gin-gonic/gin"
 
@@ -47,13 +46,12 @@ func (h *ExpenseHandler) List(c *gin.Context) {
 		f.To = &t
 	}
 	if raw := c.Query("categoryId"); raw != "" {
-		id, err := uuid.Parse(raw)
+		id, err := parseOptionalInt32("categoryId", &raw)
 		if err != nil {
-			httpx.Fail(c, domain.NewValidation("categoryId must be a valid UUID",
-				domain.FieldError{Field: "categoryId", Message: "must be a valid UUID"}))
+			httpx.Fail(c, err)
 			return
 		}
-		f.CategoryID = &id
+		f.CategoryID = id
 	}
 	if search := c.Query("search"); search != "" {
 		f.Search = &search
@@ -92,8 +90,13 @@ func (h *ExpenseHandler) Create(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
+	catID, err := parseOptionalInt32("categoryId", in.CategoryID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	created, err := h.expenses.Create(c.Request.Context(), middleware.MustActor(c), domain.ExpenseInput{
-		CategoryID:  in.CategoryID,
+		CategoryID:  catID,
 		Description: in.Description,
 		Amount:      in.Amount,
 		SpentOn:     in.SpentOn,
@@ -116,8 +119,13 @@ func (h *ExpenseHandler) Update(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
+	catID, err := parseOptionalInt32("categoryId", in.CategoryID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	updated, err := h.expenses.Update(c.Request.Context(), middleware.MustActor(c), id, domain.ExpenseInput{
-		CategoryID:  in.CategoryID,
+		CategoryID:  catID,
 		Description: in.Description,
 		Amount:      in.Amount,
 		SpentOn:     in.SpentOn,
@@ -157,7 +165,7 @@ func (h *ExpenseHandler) CreateCategory(c *gin.Context) {
 }
 
 func (h *ExpenseHandler) UpdateCategory(c *gin.Context) {
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}
@@ -175,7 +183,7 @@ func (h *ExpenseHandler) UpdateCategory(c *gin.Context) {
 }
 
 func (h *ExpenseHandler) DeleteCategory(c *gin.Context) {
-	id, ok := pathUUID(c, "id")
+	id, ok := pathInt32(c, "id")
 	if !ok {
 		return
 	}

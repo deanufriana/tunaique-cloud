@@ -146,7 +146,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 				})
 			}
 			_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-				ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+				StoreID: &actor.StoreID, ActorID: &actor.UserID,
 				Action: "product.create", EntityType: "product", EntityID: &created.ID,
 				After: jsonRaw(map[string]any{
 					"code": created.Code, "name": created.Name,
@@ -180,7 +180,6 @@ func (s *productService) createWithStock(
 
 		if openingStock > 0 {
 			if _, err := repos.Stock.ApplyStockChange(ctx, domain.Movement{
-				ID:        uuid.NewV7(),
 				StoreID:   actor.StoreID,
 				ProductID: p.ID,
 				Type:      domain.MovementInitial,
@@ -343,7 +342,7 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 		after["name"] = *in.Name
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: action, EntityType: "product", EntityID: &id,
 		Before: jsonRaw(map[string]any{
 			"sellPrice": before.SellPrice, "buyPrice": before.BuyPrice,
@@ -378,7 +377,7 @@ func (s *productService) Delete(ctx context.Context, actor domain.Actor, id uuid
 		note = "soft delete; product appears in transactions; history preserved by snapshots"
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "product.delete", EntityType: "product", EntityID: &id,
 		Before: jsonRaw(map[string]any{
 			"code": before.Code, "name": before.Name,
@@ -446,7 +445,7 @@ func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, b
 	return entry, nil
 }
 
-func (s *productService) checkCategoryAndUnit(ctx context.Context, storeID uuid.UUID, categoryID, unitID *uuid.UUID) error {
+func (s *productService) checkCategoryAndUnit(ctx context.Context, storeID uuid.UUID, categoryID, unitID *int32) error {
 	if categoryID != nil {
 		if _, err := s.repos.Category.Get(ctx, storeID, *categoryID); err != nil {
 			return domain.NewValidation("unknown category",

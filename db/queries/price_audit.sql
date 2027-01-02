@@ -2,11 +2,11 @@
 
 -- name: CreateProductPriceAudit :one
 INSERT INTO product_price_audits (
-  id, store_id, product_id,
+  store_id, product_id,
   old_price, new_price, old_buy_price, new_buy_price,
   reason, changed_by
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9
+  $1, $2, $3, $4, $5, $6, $7, $8
 )
 RETURNING *;
 

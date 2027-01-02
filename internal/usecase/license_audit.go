@@ -45,7 +45,6 @@ func auditWith(
 ) error {
 	storeID := actor.StoreID
 	entry := repository.AuditEntry{
-		ID:         uuid.New(),
 		StoreID:    &storeID,
 		Action:     action,
 		EntityType: "license",

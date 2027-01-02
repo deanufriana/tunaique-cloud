@@ -276,7 +276,7 @@ type AuditQuery struct {
 	From       *time.Time
 	To         *time.Time
 	AfterTime  *time.Time
-	AfterID    *uuid.UUID
+	AfterID    *int64
 	Limit      int
 }
 
@@ -289,12 +289,12 @@ type AuditPage struct {
 // Cursor is the opaque keyset cursor.
 type Cursor struct {
 	CreatedAt time.Time `json:"createdAt"`
-	ID        uuid.UUID `json:"id"`
+	ID        int64     `json:"id,string"`
 }
 
 // AuditEntry is one audit row as the API returns it: the diff, never a row snapshot.
 type AuditEntry struct {
-	ID         uuid.UUID      `json:"id"`
+	ID         int64          `json:"id,string"`
 	ActorID    *uuid.UUID     `json:"actorId,omitempty"`
 	Action     string         `json:"action"`
 	EntityType string         `json:"entityType"`

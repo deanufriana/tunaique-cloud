@@ -22,7 +22,7 @@ func (r *expenseRepo) Create(ctx context.Context, e domain.Expense) (domain.Expe
 	row, err := r.q.CreateExpense(ctx, dbgen.CreateExpenseParams{
 		ID:              toUUID(e.ID),
 		StoreID:         toUUID(e.StoreID),
-		CategoryID:      uuidOrNil(deref(e.CategoryID)),
+		CategoryID:      int4OrNil(e.CategoryID),
 		CategoryName:    e.CategoryName,
 		Description:     e.Description,
 		Amount:          e.Amount,
@@ -56,7 +56,7 @@ func (r *expenseRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Expe
 		StoreID:    toUUID(storeID),
 		FromDate:   datePtrOrNil(f.From),
 		ToDate:     datePtrOrNil(f.To),
-		CategoryID: uuidOrNil(deref(f.CategoryID)),
+		CategoryID: int4OrNil(f.CategoryID),
 		Search:     textOrNil(f.Search),
 		Limit:      int32(limit),
 		Offset:     int32(offset),
@@ -68,7 +68,7 @@ func (r *expenseRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Expe
 		StoreID:    toUUID(storeID),
 		FromDate:   datePtrOrNil(f.From),
 		ToDate:     datePtrOrNil(f.To),
-		CategoryID: uuidOrNil(deref(f.CategoryID)),
+		CategoryID: int4OrNil(f.CategoryID),
 		Search:     textOrNil(f.Search),
 	})
 	if err != nil {
@@ -85,7 +85,7 @@ func (r *expenseRepo) Update(ctx context.Context, storeID, id uuid.UUID, e domai
 	row, err := r.q.UpdateExpense(ctx, dbgen.UpdateExpenseParams{
 		StoreID:      toUUID(storeID),
 		ID:           toUUID(id),
-		CategoryID:   uuidOrNil(deref(e.CategoryID)),
+		CategoryID:   int4OrNil(e.CategoryID),
 		CategoryName: e.CategoryName,
 		Description:  e.Description,
 		Amount:       e.Amount,
@@ -124,10 +124,7 @@ func expenseFrom(row dbgen.Expense) domain.Expense {
 		CreatedAt:       row.CreatedAt.Time.UTC(),
 		UpdatedAt:       row.UpdatedAt.Time.UTC(),
 	}
-	if row.CategoryID.Valid {
-		id := mustUUID(row.CategoryID)
-		e.CategoryID = &id
-	}
+	e.CategoryID = fromInt4(row.CategoryID)
 	if row.CreatedBy.Valid {
 		id := mustUUID(row.CreatedBy)
 		e.CreatedBy = &id

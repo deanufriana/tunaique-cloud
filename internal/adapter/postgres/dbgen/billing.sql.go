@@ -94,13 +94,12 @@ func (q *Queries) CreateBillingOrder(ctx context.Context, arg CreateBillingOrder
 }
 
 const createBillingOrderItem = `-- name: CreateBillingOrderItem :one
-INSERT INTO billing_order_items (id, order_id, store_id, device_seats, amount_idr)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, order_id, store_id, device_seats, amount_idr, created_at
+INSERT INTO billing_order_items (order_id, store_id, device_seats, amount_idr)
+VALUES ($1, $2, $3, $4)
+RETURNING order_id, store_id, device_seats, amount_idr, created_at, id
 `
 
 type CreateBillingOrderItemParams struct {
-	ID          pgtype.UUID
 	OrderID     pgtype.UUID
 	StoreID     pgtype.UUID
 	DeviceSeats int32
@@ -109,7 +108,6 @@ type CreateBillingOrderItemParams struct {
 
 func (q *Queries) CreateBillingOrderItem(ctx context.Context, arg CreateBillingOrderItemParams) (BillingOrderItem, error) {
 	row := q.db.QueryRow(ctx, createBillingOrderItem,
-		arg.ID,
 		arg.OrderID,
 		arg.StoreID,
 		arg.DeviceSeats,
@@ -117,12 +115,12 @@ func (q *Queries) CreateBillingOrderItem(ctx context.Context, arg CreateBillingO
 	)
 	var i BillingOrderItem
 	err := row.Scan(
-		&i.ID,
 		&i.OrderID,
 		&i.StoreID,
 		&i.DeviceSeats,
 		&i.AmountIdr,
 		&i.CreatedAt,
+		&i.ID,
 	)
 	return i, err
 }
@@ -165,7 +163,7 @@ func (q *Queries) GetBillingOrderByCodeForUpdate(ctx context.Context, orderCode 
 }
 
 const listBillingOrderItemsByOrder = `-- name: ListBillingOrderItemsByOrder :many
-SELECT id, order_id, store_id, device_seats, amount_idr, created_at FROM billing_order_items
+SELECT order_id, store_id, device_seats, amount_idr, created_at, id FROM billing_order_items
 WHERE order_id = $1
 ORDER BY created_at ASC, id ASC
 `
@@ -180,12 +178,12 @@ func (q *Queries) ListBillingOrderItemsByOrder(ctx context.Context, orderID pgty
 	for rows.Next() {
 		var i BillingOrderItem
 		if err := rows.Scan(
-			&i.ID,
 			&i.OrderID,
 			&i.StoreID,
 			&i.DeviceSeats,
 			&i.AmountIdr,
 			&i.CreatedAt,
+			&i.ID,
 		); err != nil {
 			return nil, err
 		}

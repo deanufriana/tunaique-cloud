@@ -298,14 +298,14 @@ func (s *authService) provisionStoreAndOwner(ctx context.Context, store domain.S
 			return fmt.Errorf("create trial licence: %w", err)
 		}
 		if err := audit(ctx, repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
+			StoreID: &store.ID, ActorID: &owner.ID,
 			Action: "store.create", EntityType: "store", EntityID: &store.ID,
 			After: jsonRaw(map[string]any{"name": store.Name, "owner": owner.Username}),
 		}); err != nil {
 			return err
 		}
 		return audit(ctx, repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
+			StoreID: &store.ID, ActorID: &owner.ID,
 			Action: "license.grant", EntityType: "license", EntityID: &trial.ID,
 			After: jsonRaw(map[string]any{
 				"plan": string(trial.Plan), "mode": string(trial.Mode),
@@ -327,14 +327,14 @@ func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) 
 		}
 		s.tokens.DummyVerify() // avoid timing-based account enumeration (§9.1)
 		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), Action: "auth.login_failed",
+			Action:     "auth.login_failed",
 			EntityType: "user", After: jsonRaw(map[string]any{"handle": handle}),
 		})
 		return nil, domain.ErrInvalidCredentials
 	}
 	if !s.tokens.VerifyPassword(user.PasswordHash, in.Password) {
 		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), Action: "auth.login_failed",
+			Action:     "auth.login_failed",
 			EntityType: "user", EntityID: &user.ID,
 			After: jsonRaw(map[string]any{"handle": handle}),
 		})
@@ -356,7 +356,7 @@ func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) 
 	}
 	_ = s.repos.User.TouchLastLogin(ctx, user.ID)
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &user.ID, Action: "auth.login",
+		ActorID: &user.ID, Action: "auth.login",
 		EntityType: "user", EntityID: &user.ID,
 	})
 	return s.issue(ctx, user.ID, auth)

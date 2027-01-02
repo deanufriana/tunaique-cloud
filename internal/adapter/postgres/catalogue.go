@@ -19,27 +19,32 @@ type categoryRepo struct {
 var _ repository.CategoryRepo = (*categoryRepo)(nil)
 
 func (r *categoryRepo) Create(ctx context.Context, c domain.Category) (domain.Category, error) {
-	row, err := r.q.CreateCategory(ctx, dbgen.CreateCategoryParams{
-		ID:      toUUID(c.ID),
-		StoreID: toUUID(c.StoreID),
-		Name:    c.Name,
-		Slug:    c.Slug,
+	global, err := r.q.UpsertGlobalCategory(ctx, dbgen.UpsertGlobalCategoryParams{
+		Name: c.Name,
+		Slug: c.Slug,
 	})
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	link, err := r.q.AttachStoreCategory(ctx, dbgen.AttachStoreCategoryParams{
+		StoreID:    toUUID(c.StoreID),
+		CategoryID: global.ID,
+	})
+	if err != nil {
+		return domain.Category{}, toDBErr(err)
+	}
+	return categoryFromRow(global.ID, link.StoreID, global.Name, global.Slug, link.IsActive, link.CreatedAt, link.UpdatedAt, link.DeletedAt, link.ServerSeq), nil
 }
 
-func (r *categoryRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Category, error) {
+func (r *categoryRepo) Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.Category, error) {
 	row, err := r.q.GetCategory(ctx, dbgen.GetCategoryParams{
 		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		ID:      id,
 	})
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	return categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *categoryRepo) GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.Category, error) {
@@ -50,7 +55,7 @@ func (r *categoryRepo) GetBySlug(ctx context.Context, storeID uuid.UUID, slug st
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	return categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *categoryRepo) GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Category, error) {
@@ -61,7 +66,7 @@ func (r *categoryRepo) GetByName(ctx context.Context, storeID uuid.UUID, name st
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	return categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *categoryRepo) List(ctx context.Context, storeID uuid.UUID, f domain.CategoryFilter) (domain.Page[domain.Category], error) {
@@ -84,40 +89,51 @@ func (r *categoryRepo) List(ctx context.Context, storeID uuid.UUID, f domain.Cat
 	}
 	items := make([]domain.Category, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, categoryFrom(row))
+		items = append(items, categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 	return domain.NewOffsetPage(items, total, f.Page, f.PerPage), nil
 }
 
-func (r *categoryRepo) Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.Category, error) {
-	row, err := r.q.UpdateCategory(ctx, dbgen.UpdateCategoryParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
-		Name:    name,
-	})
-	if err != nil {
-		return domain.Category{}, toDBErr(err)
-	}
-	return categoryFrom(row), nil
+func (r *categoryRepo) ReassignProducts(ctx context.Context, storeID uuid.UUID, fromID, toID int32) error {
+	return toDBErr(r.q.ReassignProductsCategory(ctx, dbgen.ReassignProductsCategoryParams{
+		StoreID:      toUUID(storeID),
+		CategoryID:   pgtype.Int4{Int32: fromID, Valid: true},
+		CategoryID_2: pgtype.Int4{Int32: toID, Valid: true},
+	}))
 }
 
-func (r *categoryRepo) SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Category, error) {
+func (r *categoryRepo) SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.Category, error) {
 	row, err := r.q.SoftDeleteCategory(ctx, dbgen.SoftDeleteCategoryParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		StoreID:    toUUID(storeID),
+		CategoryID: id,
 	})
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	return categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
-func (r *categoryRepo) CountProductsIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error) {
+func (r *categoryRepo) CountProductsIn(ctx context.Context, storeID uuid.UUID, categoryID int32) (int64, error) {
 	n, err := r.q.CountProductsInCategory(ctx, dbgen.CountProductsInCategoryParams{
 		StoreID:    toUUID(storeID),
-		CategoryID: toUUID(categoryID),
+		CategoryID: categoryID,
 	})
 	return n, toDBErr(err)
+}
+
+func (r *categoryRepo) SuggestNames(ctx context.Context, search string, limit int) ([]string, error) {
+	var s *string
+	if search != "" {
+		s = &search
+	}
+	names, err := r.q.SuggestCategoryNames(ctx, dbgen.SuggestCategoryNamesParams{
+		Search: textOrNil(s),
+		Limit:  int32(limit),
+	})
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	return names, nil
 }
 
 type unitRepo struct {
@@ -127,26 +143,29 @@ type unitRepo struct {
 var _ repository.UnitRepo = (*unitRepo)(nil)
 
 func (r *unitRepo) Create(ctx context.Context, u domain.Unit) (domain.Unit, error) {
-	row, err := r.q.CreateUnit(ctx, dbgen.CreateUnitParams{
-		ID:      toUUID(u.ID),
+	global, err := r.q.UpsertGlobalUnit(ctx, u.Name)
+	if err != nil {
+		return domain.Unit{}, toDBErr(err)
+	}
+	link, err := r.q.AttachStoreUnit(ctx, dbgen.AttachStoreUnitParams{
 		StoreID: toUUID(u.StoreID),
-		Name:    u.Name,
+		UnitID:  global.ID,
 	})
 	if err != nil {
 		return domain.Unit{}, toDBErr(err)
 	}
-	return unitFrom(row), nil
+	return unitFromRow(global.ID, link.StoreID, global.Name, link.CreatedAt, link.UpdatedAt, link.DeletedAt, link.ServerSeq), nil
 }
 
-func (r *unitRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Unit, error) {
+func (r *unitRepo) Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.Unit, error) {
 	row, err := r.q.GetUnit(ctx, dbgen.GetUnitParams{
 		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		ID:      id,
 	})
 	if err != nil {
 		return domain.Unit{}, toDBErr(err)
 	}
-	return unitFrom(row), nil
+	return unitFromRow(row.ID, row.StoreID, row.Name, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *unitRepo) GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Unit, error) {
@@ -157,7 +176,7 @@ func (r *unitRepo) GetByName(ctx context.Context, storeID uuid.UUID, name string
 	if err != nil {
 		return domain.Unit{}, toDBErr(err)
 	}
-	return unitFrom(row), nil
+	return unitFromRow(row.ID, row.StoreID, row.Name, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *unitRepo) List(ctx context.Context, storeID uuid.UUID, f domain.UnitFilter) (domain.Page[domain.Unit], error) {
@@ -180,40 +199,51 @@ func (r *unitRepo) List(ctx context.Context, storeID uuid.UUID, f domain.UnitFil
 	}
 	items := make([]domain.Unit, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, unitFrom(row))
+		items = append(items, unitFromRow(row.ID, row.StoreID, row.Name, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 	return domain.NewOffsetPage(items, total, f.Page, f.PerPage), nil
 }
 
-func (r *unitRepo) Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.Unit, error) {
-	row, err := r.q.UpdateUnit(ctx, dbgen.UpdateUnitParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
-		Name:    name,
-	})
-	if err != nil {
-		return domain.Unit{}, toDBErr(err)
-	}
-	return unitFrom(row), nil
+func (r *unitRepo) ReassignProducts(ctx context.Context, storeID uuid.UUID, fromID, toID int32) error {
+	return toDBErr(r.q.ReassignProductsUnit(ctx, dbgen.ReassignProductsUnitParams{
+		StoreID:  toUUID(storeID),
+		UnitID:   pgtype.Int4{Int32: fromID, Valid: true},
+		UnitID_2: pgtype.Int4{Int32: toID, Valid: true},
+	}))
 }
 
-func (r *unitRepo) SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Unit, error) {
+func (r *unitRepo) SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.Unit, error) {
 	row, err := r.q.SoftDeleteUnit(ctx, dbgen.SoftDeleteUnitParams{
 		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		UnitID:  id,
 	})
 	if err != nil {
 		return domain.Unit{}, toDBErr(err)
 	}
-	return unitFrom(row), nil
+	return unitFromRow(row.ID, row.StoreID, row.Name, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
-func (r *unitRepo) CountProductsIn(ctx context.Context, storeID, unitID uuid.UUID) (int64, error) {
+func (r *unitRepo) CountProductsIn(ctx context.Context, storeID uuid.UUID, unitID int32) (int64, error) {
 	n, err := r.q.CountProductsInUnit(ctx, dbgen.CountProductsInUnitParams{
 		StoreID: toUUID(storeID),
-		UnitID:  toUUID(unitID),
+		UnitID:  unitID,
 	})
 	return n, toDBErr(err)
+}
+
+func (r *unitRepo) SuggestNames(ctx context.Context, search string, limit int) ([]string, error) {
+	var s *string
+	if search != "" {
+		s = &search
+	}
+	names, err := r.q.SuggestUnitNames(ctx, dbgen.SuggestUnitNamesParams{
+		Search: textOrNil(s),
+		Limit:  int32(limit),
+	})
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	return names, nil
 }
 
 type expenseCategoryRepo struct {
@@ -223,27 +253,32 @@ type expenseCategoryRepo struct {
 var _ repository.ExpenseCategoryRepo = (*expenseCategoryRepo)(nil)
 
 func (r *expenseCategoryRepo) Create(ctx context.Context, c domain.ExpenseCategory) (domain.ExpenseCategory, error) {
-	row, err := r.q.CreateExpenseCategory(ctx, dbgen.CreateExpenseCategoryParams{
-		ID:      toUUID(c.ID),
-		StoreID: toUUID(c.StoreID),
-		Name:    c.Name,
-		Slug:    c.Slug,
+	global, err := r.q.UpsertGlobalExpenseCategory(ctx, dbgen.UpsertGlobalExpenseCategoryParams{
+		Name: c.Name,
+		Slug: c.Slug,
 	})
 	if err != nil {
 		return domain.ExpenseCategory{}, toDBErr(err)
 	}
-	return expenseCategoryFrom(row), nil
+	link, err := r.q.AttachStoreExpenseCategory(ctx, dbgen.AttachStoreExpenseCategoryParams{
+		StoreID:    toUUID(c.StoreID),
+		CategoryID: global.ID,
+	})
+	if err != nil {
+		return domain.ExpenseCategory{}, toDBErr(err)
+	}
+	return expenseCategoryFromRow(global.ID, link.StoreID, global.Name, global.Slug, link.IsActive, link.CreatedAt, link.UpdatedAt, link.DeletedAt, link.ServerSeq), nil
 }
 
-func (r *expenseCategoryRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error) {
+func (r *expenseCategoryRepo) Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.ExpenseCategory, error) {
 	row, err := r.q.GetExpenseCategory(ctx, dbgen.GetExpenseCategoryParams{
 		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		ID:      id,
 	})
 	if err != nil {
 		return domain.ExpenseCategory{}, toDBErr(err)
 	}
-	return expenseCategoryFrom(row), nil
+	return expenseCategoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *expenseCategoryRepo) GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.ExpenseCategory, error) {
@@ -254,7 +289,7 @@ func (r *expenseCategoryRepo) GetBySlug(ctx context.Context, storeID uuid.UUID, 
 	if err != nil {
 		return domain.ExpenseCategory{}, toDBErr(err)
 	}
-	return expenseCategoryFrom(row), nil
+	return expenseCategoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
 func (r *expenseCategoryRepo) List(ctx context.Context, storeID uuid.UUID) ([]domain.ExpenseCategory, error) {
@@ -264,54 +299,37 @@ func (r *expenseCategoryRepo) List(ctx context.Context, storeID uuid.UUID) ([]do
 	}
 	out := make([]domain.ExpenseCategory, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, expenseCategoryFrom(row))
+		out = append(out, expenseCategoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 	return out, nil
 }
 
-func (r *expenseCategoryRepo) Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.ExpenseCategory, error) {
-	row, err := r.q.UpdateExpenseCategory(ctx, dbgen.UpdateExpenseCategoryParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
-		Name:    name,
-	})
-	if err != nil {
-		return domain.ExpenseCategory{}, toDBErr(err)
-	}
-	return expenseCategoryFrom(row), nil
+func (r *expenseCategoryRepo) ReassignExpenses(ctx context.Context, storeID uuid.UUID, fromID, toID int32, newName string) error {
+	return toDBErr(r.q.ReassignExpensesCategory(ctx, dbgen.ReassignExpensesCategoryParams{
+		StoreID:      toUUID(storeID),
+		CategoryID:   pgtype.Int4{Int32: fromID, Valid: true},
+		CategoryID_2: pgtype.Int4{Int32: toID, Valid: true},
+		CategoryName: newName,
+	}))
 }
 
-func (r *expenseCategoryRepo) SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error) {
+func (r *expenseCategoryRepo) SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.ExpenseCategory, error) {
 	row, err := r.q.SoftDeleteExpenseCategory(ctx, dbgen.SoftDeleteExpenseCategoryParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
+		StoreID:    toUUID(storeID),
+		CategoryID: id,
 	})
 	if err != nil {
 		return domain.ExpenseCategory{}, toDBErr(err)
 	}
-	return expenseCategoryFrom(row), nil
+	return expenseCategoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
-func (r *expenseCategoryRepo) CountExpensesIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error) {
+func (r *expenseCategoryRepo) CountExpensesIn(ctx context.Context, storeID uuid.UUID, categoryID int32) (int64, error) {
 	n, err := r.q.CountExpensesInCategory(ctx, dbgen.CountExpensesInCategoryParams{
 		StoreID:    toUUID(storeID),
-		CategoryID: toUUID(categoryID),
+		CategoryID: categoryID,
 	})
 	return n, toDBErr(err)
-}
-
-func expenseCategoryFrom(row dbgen.ExpenseCategory) domain.ExpenseCategory {
-	return domain.ExpenseCategory{
-		ID:        mustUUID(row.ID),
-		StoreID:   mustUUID(row.StoreID),
-		Name:      row.Name,
-		Slug:      row.Slug,
-		IsActive:  row.IsActive,
-		ServerSeq: row.ServerSeq,
-		CreatedAt: row.CreatedAt.Time.UTC(),
-		UpdatedAt: row.UpdatedAt.Time.UTC(),
-		DeletedAt: tsPtr(row.DeletedAt),
-	}
 }
 
 type idempotencyRepo struct {

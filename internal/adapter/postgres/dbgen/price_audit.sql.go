@@ -14,17 +14,16 @@ import (
 const createProductPriceAudit = `-- name: CreateProductPriceAudit :one
 
 INSERT INTO product_price_audits (
-  id, store_id, product_id,
+  store_id, product_id,
   old_price, new_price, old_buy_price, new_buy_price,
   reason, changed_by
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9
+  $1, $2, $3, $4, $5, $6, $7, $8
 )
-RETURNING id, store_id, product_id, old_price, new_price, old_buy_price, new_buy_price, reason, changed_by, created_at
+RETURNING store_id, product_id, old_price, new_price, old_buy_price, new_buy_price, reason, changed_by, created_at, id
 `
 
 type CreateProductPriceAuditParams struct {
-	ID          pgtype.UUID
 	StoreID     pgtype.UUID
 	ProductID   pgtype.UUID
 	OldPrice    int64
@@ -38,7 +37,6 @@ type CreateProductPriceAuditParams struct {
 // Price audit trail and pricing updates (RBAC §6.3, §7.2).
 func (q *Queries) CreateProductPriceAudit(ctx context.Context, arg CreateProductPriceAuditParams) (ProductPriceAudit, error) {
 	row := q.db.QueryRow(ctx, createProductPriceAudit,
-		arg.ID,
 		arg.StoreID,
 		arg.ProductID,
 		arg.OldPrice,
@@ -50,7 +48,6 @@ func (q *Queries) CreateProductPriceAudit(ctx context.Context, arg CreateProduct
 	)
 	var i ProductPriceAudit
 	err := row.Scan(
-		&i.ID,
 		&i.StoreID,
 		&i.ProductID,
 		&i.OldPrice,
@@ -60,12 +57,13 @@ func (q *Queries) CreateProductPriceAudit(ctx context.Context, arg CreateProduct
 		&i.Reason,
 		&i.ChangedBy,
 		&i.CreatedAt,
+		&i.ID,
 	)
 	return i, err
 }
 
 const listProductPriceAudits = `-- name: ListProductPriceAudits :many
-SELECT id, store_id, product_id, old_price, new_price, old_buy_price, new_buy_price, reason, changed_by, created_at FROM product_price_audits
+SELECT store_id, product_id, old_price, new_price, old_buy_price, new_buy_price, reason, changed_by, created_at, id FROM product_price_audits
 WHERE store_id = $1 AND product_id = $2
 ORDER BY created_at DESC
 LIMIT $3
@@ -87,7 +85,6 @@ func (q *Queries) ListProductPriceAudits(ctx context.Context, arg ListProductPri
 	for rows.Next() {
 		var i ProductPriceAudit
 		if err := rows.Scan(
-			&i.ID,
 			&i.StoreID,
 			&i.ProductID,
 			&i.OldPrice,
@@ -97,6 +94,7 @@ func (q *Queries) ListProductPriceAudits(ctx context.Context, arg ListProductPri
 			&i.Reason,
 			&i.ChangedBy,
 			&i.CreatedAt,
+			&i.ID,
 		); err != nil {
 			return nil, err
 		}
@@ -156,7 +154,7 @@ UPDATE products SET
   min_price  = COALESCE($3, min_price),
   updated_at = now()
 WHERE store_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq
+RETURNING id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id
 `
 
 type UpdateProductPricingParams struct {
@@ -182,8 +180,6 @@ func (q *Queries) UpdateProductPricing(ctx context.Context, arg UpdateProductPri
 		&i.Code,
 		&i.Barcode,
 		&i.Name,
-		&i.CategoryID,
-		&i.UnitID,
 		&i.BuyPrice,
 		&i.SellPrice,
 		&i.MinPrice,
@@ -198,6 +194,8 @@ func (q *Queries) UpdateProductPricing(ctx context.Context, arg UpdateProductPri
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ServerSeq,
+		&i.CategoryID,
+		&i.UnitID,
 	)
 	return i, err
 }

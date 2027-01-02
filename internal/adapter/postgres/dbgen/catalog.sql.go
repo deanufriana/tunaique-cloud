@@ -12,9 +12,11 @@ import (
 )
 
 const countProducts = `-- name: CountProducts :one
+
 SELECT count(*) FROM products WHERE store_id = $1 AND deleted_at IS NULL
 `
 
+// Seed-time catalogue count (§9.2). List/read/update/attach queries live in catalogue_crud.sql.
 // §6.3: the auto-generated product code retries on a unique violation, so the usecase
 // needs a cheap count of existing codes in the store.
 func (q *Queries) CountProducts(ctx context.Context, storeID pgtype.UUID) (int64, error) {
@@ -22,106 +24,4 @@ func (q *Queries) CountProducts(ctx context.Context, storeID pgtype.UUID) (int64
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const createCategorySeed = `-- name: CreateCategorySeed :one
-
-INSERT INTO categories (id, store_id, name, slug)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT DO NOTHING
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateCategorySeedParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-	Slug    string
-}
-
-// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
-func (q *Queries) CreateCategorySeed(ctx context.Context, arg CreateCategorySeedParams) (Category, error) {
-	row := q.db.QueryRow(ctx, createCategorySeed,
-		arg.ID,
-		arg.StoreID,
-		arg.Name,
-		arg.Slug,
-	)
-	var i Category
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.Slug,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
-}
-
-const createExpenseCategorySeed = `-- name: CreateExpenseCategorySeed :one
-INSERT INTO expense_categories (id, store_id, name, slug)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT DO NOTHING
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateExpenseCategorySeedParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-	Slug    string
-}
-
-func (q *Queries) CreateExpenseCategorySeed(ctx context.Context, arg CreateExpenseCategorySeedParams) (ExpenseCategory, error) {
-	row := q.db.QueryRow(ctx, createExpenseCategorySeed,
-		arg.ID,
-		arg.StoreID,
-		arg.Name,
-		arg.Slug,
-	)
-	var i ExpenseCategory
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.Slug,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
-}
-
-const createUnitSeed = `-- name: CreateUnitSeed :one
-INSERT INTO units (id, store_id, name)
-VALUES ($1, $2, $3)
-ON CONFLICT DO NOTHING
-RETURNING id, store_id, name, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateUnitSeedParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-}
-
-func (q *Queries) CreateUnitSeed(ctx context.Context, arg CreateUnitSeedParams) (Unit, error) {
-	row := q.db.QueryRow(ctx, createUnitSeed, arg.ID, arg.StoreID, arg.Name)
-	var i Unit
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
 }

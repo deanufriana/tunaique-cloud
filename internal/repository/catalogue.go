@@ -11,36 +11,38 @@ import (
 // CategoryRepo is the full CRUD for categories (§9.4).
 type CategoryRepo interface {
 	Create(ctx context.Context, c domain.Category) (domain.Category, error)
-	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Category, error)
+	Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.Category, error)
 	GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.Category, error)
 	GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Category, error)
 	List(ctx context.Context, storeID uuid.UUID, f domain.CategoryFilter) (domain.Page[domain.Category], error)
-	Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.Category, error)
+	ReassignProducts(ctx context.Context, storeID uuid.UUID, fromID, toID int32) error
 	// SoftDelete publishes a tombstone so offline devices learn about the deletion.
-	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Category, error)
-	CountProductsIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error)
+	SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.Category, error)
+	CountProductsIn(ctx context.Context, storeID uuid.UUID, categoryID int32) (int64, error)
+	SuggestNames(ctx context.Context, search string, limit int) ([]string, error)
 }
 
 // UnitRepo is the full CRUD for units (§9.4).
 type UnitRepo interface {
 	Create(ctx context.Context, u domain.Unit) (domain.Unit, error)
-	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Unit, error)
+	Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.Unit, error)
 	GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Unit, error)
 	List(ctx context.Context, storeID uuid.UUID, f domain.UnitFilter) (domain.Page[domain.Unit], error)
-	Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.Unit, error)
-	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Unit, error)
-	CountProductsIn(ctx context.Context, storeID, unitID uuid.UUID) (int64, error)
+	ReassignProducts(ctx context.Context, storeID uuid.UUID, fromID, toID int32) error
+	SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.Unit, error)
+	CountProductsIn(ctx context.Context, storeID uuid.UUID, unitID int32) (int64, error)
+	SuggestNames(ctx context.Context, search string, limit int) ([]string, error)
 }
 
 // ExpenseCategoryRepo covers expense categories (§9.8).
 type ExpenseCategoryRepo interface {
 	Create(ctx context.Context, c domain.ExpenseCategory) (domain.ExpenseCategory, error)
-	Get(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error)
+	Get(ctx context.Context, storeID uuid.UUID, id int32) (domain.ExpenseCategory, error)
 	GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.ExpenseCategory, error)
 	List(ctx context.Context, storeID uuid.UUID) ([]domain.ExpenseCategory, error)
-	Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.ExpenseCategory, error)
-	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error)
-	CountExpensesIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error)
+	ReassignExpenses(ctx context.Context, storeID uuid.UUID, fromID, toID int32, newName string) error
+	SoftDelete(ctx context.Context, storeID uuid.UUID, id int32) (domain.ExpenseCategory, error)
+	CountExpensesIn(ctx context.Context, storeID uuid.UUID, categoryID int32) (int64, error)
 }
 
 // ProductRepo has no stock setter by design: StockRepo.ApplyStockChange is the only writer (§5.5).

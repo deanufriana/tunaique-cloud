@@ -106,7 +106,6 @@ func (r *licenseRepo) UpsertSeat(
 	ctx context.Context, licenseID, storeID, deviceID uuid.UUID,
 ) (domain.LicenseSeat, error) {
 	row, err := r.q.UpsertSeat(ctx, dbgen.UpsertSeatParams{
-		ID:        toUUID(uuid.New()),
 		LicenseID: toUUID(licenseID),
 		StoreID:   toUUID(storeID),
 		DeviceID:  toUUID(deviceID),
@@ -187,7 +186,7 @@ func licenseKeyFrom(row dbgen.LicenseKey) domain.LicenseKey {
 
 func licenseSeatFrom(row dbgen.LicenseSeat) domain.LicenseSeat {
 	return domain.LicenseSeat{
-		ID:          mustUUID(row.ID),
+		ID:          row.ID.Int64,
 		LicenseID:   mustUUID(row.LicenseID),
 		StoreID:     mustUUID(row.StoreID),
 		DeviceID:    mustUUID(row.DeviceID),

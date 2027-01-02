@@ -1,10 +1,22 @@
 package dto
 
 import (
+	"strconv"
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
 )
+
+func formatInt32(id int32) string {
+	return strconv.FormatInt(int64(id), 10)
+}
+
+func formatInt32Ptr(id *int32) *string {
+	if id == nil {
+		return nil
+	}
+	return new(formatInt32(*id))
+}
 
 type CategoryRequest struct {
 	Name string `json:"name" binding:"required"`
@@ -15,28 +27,28 @@ type UnitRequest struct {
 }
 
 type CategoryResponse struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	IsActive  bool      `json:"isActive"`
-	ServerSeq int64     `json:"serverSeq"`
-	DeletedAt *string   `json:"deletedAt,omitempty"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Slug      string  `json:"slug"`
+	IsActive  bool    `json:"isActive"`
+	ServerSeq int64   `json:"serverSeq"`
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 type UnitResponse struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	ServerSeq int64     `json:"serverSeq"`
-	DeletedAt *string   `json:"deletedAt,omitempty"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	ServerSeq int64   `json:"serverSeq"`
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 type ExpenseCategoryResponse struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	IsActive  bool      `json:"isActive"`
-	ServerSeq int64     `json:"serverSeq"`
-	DeletedAt *string   `json:"deletedAt,omitempty"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Slug      string  `json:"slug"`
+	IsActive  bool    `json:"isActive"`
+	ServerSeq int64   `json:"serverSeq"`
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 // ProductRequest rejects Stock on create/update; use OpeningStock or stock-adjust (§5.5, §9.5).
@@ -45,8 +57,8 @@ type ProductRequest struct {
 	Code         *string    `json:"code"`
 	Barcode      string     `json:"barcode"`
 	Name         string     `json:"name" binding:"required"`
-	CategoryID   *uuid.UUID `json:"categoryId"`
-	UnitID       *uuid.UUID `json:"unitId"`
+	CategoryID   *string    `json:"categoryId"`
+	UnitID       *string    `json:"unitId"`
 	BuyPrice     int64      `json:"buyPrice"`
 	SellPrice    int64      `json:"sellPrice"`
 	MinStock     int        `json:"minStock"`
@@ -58,40 +70,40 @@ type ProductRequest struct {
 }
 
 type UpdateProductRequest struct {
-	Code        *string    `json:"code"`
-	Barcode     *string    `json:"barcode"`
-	Name        *string    `json:"name"`
-	CategoryID  *uuid.UUID `json:"categoryId"`
-	UnitID      *uuid.UUID `json:"unitId"`
-	BuyPrice    *int64     `json:"buyPrice"`
-	SellPrice   *int64     `json:"sellPrice"`
-	MinStock    *int       `json:"minStock"`
-	IsActive    *bool      `json:"isActive"`
-	ImageURL    *string    `json:"imageUrl"`
-	Description *string    `json:"description"`
-	Stock       *int       `json:"stock"`
+	Code        *string `json:"code"`
+	Barcode     *string `json:"barcode"`
+	Name        *string `json:"name"`
+	CategoryID  *string `json:"categoryId"`
+	UnitID      *string `json:"unitId"`
+	BuyPrice    *int64  `json:"buyPrice"`
+	SellPrice   *int64  `json:"sellPrice"`
+	MinStock    *int    `json:"minStock"`
+	IsActive    *bool   `json:"isActive"`
+	ImageURL    *string `json:"imageUrl"`
+	Description *string `json:"description"`
+	Stock       *int    `json:"stock"`
 }
 
 type ProductResponse struct {
-	ID           uuid.UUID  `json:"id"`
-	Code         string     `json:"code"`
-	Barcode      string     `json:"barcode"`
-	Name         string     `json:"name"`
-	CategoryID   *uuid.UUID `json:"categoryId,omitempty"`
-	CategoryName string     `json:"categoryName,omitempty"`
-	UnitID       *uuid.UUID `json:"unitId,omitempty"`
-	UnitName     string     `json:"unitName,omitempty"`
-	BuyPrice     int64      `json:"buyPrice"`
-	SellPrice    int64      `json:"sellPrice"`
-	Stock        int        `json:"stock"`
-	MinStock     int        `json:"minStock"`
-	IsActive     bool       `json:"isActive"`
-	IsLowStock   bool       `json:"isLowStock"`
-	ImageURL     string     `json:"imageUrl"`
-	Description  string     `json:"description"`
-	CreatedAt    string     `json:"createdAt"`
-	UpdatedAt    string     `json:"updatedAt"`
-	DeletedAt    *string    `json:"deletedAt,omitempty"`
+	ID           uuid.UUID `json:"id"`
+	Code         string    `json:"code"`
+	Barcode      string    `json:"barcode"`
+	Name         string    `json:"name"`
+	CategoryID   *string   `json:"categoryId,omitempty"`
+	CategoryName string    `json:"categoryName,omitempty"`
+	UnitID       *string   `json:"unitId,omitempty"`
+	UnitName     string    `json:"unitName,omitempty"`
+	BuyPrice     int64     `json:"buyPrice"`
+	SellPrice    int64     `json:"sellPrice"`
+	Stock        int       `json:"stock"`
+	MinStock     int       `json:"minStock"`
+	IsActive     bool      `json:"isActive"`
+	IsLowStock   bool      `json:"isLowStock"`
+	ImageURL     string    `json:"imageUrl"`
+	Description  string    `json:"description"`
+	CreatedAt    string    `json:"createdAt"`
+	UpdatedAt    string    `json:"updatedAt"`
+	DeletedAt    *string   `json:"deletedAt,omitempty"`
 }
 
 type StockAdjustRequest struct {
@@ -102,7 +114,7 @@ type StockAdjustRequest struct {
 }
 
 type StockMovementResponse struct {
-	ID         uuid.UUID  `json:"id"`
+	ID         string     `json:"id"`
 	ProductID  uuid.UUID  `json:"productId"`
 	Type       string     `json:"type"`
 	QtyDelta   int        `json:"qtyDelta"`
@@ -120,7 +132,7 @@ type SoftDeleteResponse struct {
 
 func CategoryFrom(c domain.Category) CategoryResponse {
 	return CategoryResponse{
-		ID: c.ID, Name: c.Name, Slug: c.Slug,
+		ID: formatInt32(c.ID), Name: c.Name, Slug: c.Slug,
 		IsActive: c.IsActive, ServerSeq: c.ServerSeq,
 		DeletedAt: formatTimePtr(c.DeletedAt),
 	}
@@ -128,14 +140,14 @@ func CategoryFrom(c domain.Category) CategoryResponse {
 
 func UnitFrom(u domain.Unit) UnitResponse {
 	return UnitResponse{
-		ID: u.ID, Name: u.Name, ServerSeq: u.ServerSeq,
+		ID: formatInt32(u.ID), Name: u.Name, ServerSeq: u.ServerSeq,
 		DeletedAt: formatTimePtr(u.DeletedAt),
 	}
 }
 
 func ExpenseCategoryFrom(c domain.ExpenseCategory) ExpenseCategoryResponse {
 	return ExpenseCategoryResponse{
-		ID: c.ID, Name: c.Name, Slug: c.Slug,
+		ID: formatInt32(c.ID), Name: c.Name, Slug: c.Slug,
 		IsActive: c.IsActive, ServerSeq: c.ServerSeq,
 		DeletedAt: formatTimePtr(c.DeletedAt),
 	}
@@ -147,9 +159,9 @@ func ProductFrom(p domain.Product) ProductResponse {
 		Code:         p.Code,
 		Barcode:      p.Barcode,
 		Name:         p.Name,
-		CategoryID:   p.CategoryID,
+		CategoryID:   formatInt32Ptr(p.CategoryID),
 		CategoryName: p.CategoryName,
-		UnitID:       p.UnitID,
+		UnitID:       formatInt32Ptr(p.UnitID),
 		UnitName:     p.UnitName,
 		BuyPrice:     p.BuyPrice,
 		SellPrice:    p.SellPrice,
@@ -193,7 +205,7 @@ func ProductsFromForRole(items []domain.Product, role domain.Role) []ProductResp
 
 func MovementFrom(m domain.StockMovement) StockMovementResponse {
 	return StockMovementResponse{
-		ID:         m.ID,
+		ID:         strconv.FormatInt(m.ID, 10),
 		ProductID:  m.ProductID,
 		Type:       string(m.Type),
 		QtyDelta:   m.QtyDelta,

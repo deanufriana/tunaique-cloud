@@ -229,7 +229,7 @@ type AuditFilter struct {
 	From           *time.Time
 	To             *time.Time
 	AfterCreatedAt *time.Time // keyset cursor
-	AfterID        *uuid.UUID
+	AfterID        *int64
 	Limit          int
 }
 
@@ -311,7 +311,7 @@ type LicenseKeySummary struct {
 }
 
 type AuditEntry struct {
-	ID         uuid.UUID
+	ID         int64
 	StoreID    *uuid.UUID
 	ActorID    *uuid.UUID
 	Action     string
@@ -333,7 +333,7 @@ type SettingRepo interface {
 }
 
 type SettingRow struct {
-	ID        uuid.UUID
+	ID        int64
 	StoreID   uuid.UUID
 	GroupName string
 	Key       string
@@ -342,10 +342,10 @@ type SettingRow struct {
 
 // CatalogueRepo seeds reference data on store creation.
 type CatalogueRepo interface {
-	CreateCategory(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name, slug string) error
+	CreateCategory(ctx context.Context, storeID uuid.UUID, name, slug string) error
 	GetCategoryBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.Category, error)
-	CreateUnit(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name string) error
-	CreateExpenseCategory(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name, slug string) error
+	CreateUnit(ctx context.Context, storeID uuid.UUID, name string) error
+	CreateExpenseCategory(ctx context.Context, storeID uuid.UUID, name, slug string) error
 }
 
 // NumberBlockRepo manages offline invoice number blocks (§7.3).

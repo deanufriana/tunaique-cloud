@@ -14,7 +14,7 @@ $$\text{HTTP Handler} \longrightarrow \text{Usecase} \longrightarrow \text{Repos
 
 1. **`internal/domain`**: Entities, sentinel errors (`domain.Err...`), domain constants, RBAC permissions.
    - **Rules:** Must NEVER import `internal/adapter`, `internal/usecase`, `internal/repository`, `net/http`, or `pgx`.
-2. **`internal/usecase`**: Core business logic and orchestration (§6).
+2. **`internal/usecase`**: Core business logic and orchestration.
    - **Rules:** Pure Go orchestration. Operates on domain models and repository interfaces. Must NEVER import `internal/adapter`, `*gin.Context`, `net/http`, or `pgx`. Domain errors only.
 3. **`internal/repository`**: Interfaces defining data access ports consumed by usecases.
    - **Rules:** Must NEVER import `internal/adapter`. Every method takes `context.Context` first and returns `error` last.
@@ -42,8 +42,6 @@ cmd/
   superadmin/        # CLI to grant/revoke super_admin flag on a user
 docs/
   openapi.yaml       # OpenAPI 3.x contract (source of truth for external HTTP API)
-  PRD-BACKEND.md     # Normative backend PRD
-  README.md          # Docs index and authority guide
 db/
   migrations/        # golang-migrate SQL migrations (0001_init.up.sql / .down.sql)
   queries/           # sqlc query definitions (*.sql, one file per domain)

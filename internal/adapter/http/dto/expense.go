@@ -11,16 +11,16 @@ type ExpenseCategoryRequest struct {
 }
 
 type ExpenseRequest struct {
-	CategoryID  *uuid.UUID `json:"categoryId"`
-	Description string     `json:"description" binding:"required"`
-	Amount      int64      `json:"amount" binding:"required"`
-	SpentOn     string     `json:"spentOn" binding:"required"`
-	PaidFrom    string     `json:"paidFrom"`
+	CategoryID  *string `json:"categoryId"`
+	Description string  `json:"description" binding:"required"`
+	Amount      int64   `json:"amount" binding:"required"`
+	SpentOn     string  `json:"spentOn" binding:"required"`
+	PaidFrom    string  `json:"paidFrom"`
 }
 
 type ExpenseResponse struct {
 	ID              uuid.UUID  `json:"id"`
-	CategoryID      *uuid.UUID `json:"categoryId,omitempty"`
+	CategoryID      *string    `json:"categoryId,omitempty"`
 	CategoryName    string     `json:"categoryName"`
 	Description     string     `json:"description"`
 	Amount          int64      `json:"amount"`
@@ -38,7 +38,7 @@ type ExpenseResponse struct {
 func ExpenseFrom(e domain.Expense) ExpenseResponse {
 	return ExpenseResponse{
 		ID:              e.ID,
-		CategoryID:      e.CategoryID,
+		CategoryID:      formatInt32Ptr(e.CategoryID),
 		CategoryName:    e.CategoryName,
 		Description:     e.Description,
 		Amount:          e.Amount,

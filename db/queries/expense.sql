@@ -1,30 +1,35 @@
 -- Expenses and expense categories CRUD (§9.8, offset pagination §8.4).
 
 -- name: GetExpenseCategory :one
-SELECT * FROM expense_categories
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL;
-
--- name: UpdateExpenseCategory :one
-UPDATE expense_categories
-SET name = $3,
-    server_seq = nextval('global_seq'),
-    updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING *;
+SELECT ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+       sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
+FROM store_expense_categories sec
+JOIN expense_categories ec ON ec.id = sec.category_id
+WHERE sec.store_id = $1 AND ec.id = $2 AND sec.deleted_at IS NULL;
 
 -- name: SoftDeleteExpenseCategory :one
-UPDATE expense_categories
+UPDATE store_expense_categories sec
 SET deleted_at = now(),
     is_active = false,
     server_seq = nextval('global_seq'),
     updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING *;
+FROM expense_categories ec
+WHERE sec.store_id = $1 AND sec.category_id = $2 AND sec.deleted_at IS NULL AND ec.id = sec.category_id
+RETURNING ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+          sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq;
+
+-- name: ReassignExpensesCategory :exec
+UPDATE expenses
+SET category_id = $3,
+    category_name = $4,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+WHERE store_id = $1 AND category_id = $2 AND deleted_at IS NULL;
 
 -- name: CountExpensesInCategory :one
 SELECT count(*) FROM expenses
 WHERE store_id = sqlc.arg('store_id')
-  AND category_id = sqlc.arg('category_id')
+  AND category_id = sqlc.arg('category_id')::integer
   AND deleted_at IS NULL;
 
 -- name: CreateExpense :one
@@ -45,7 +50,7 @@ SELECT * FROM expenses
 WHERE store_id = sqlc.arg('store_id') AND deleted_at IS NULL
   AND (sqlc.narg('from_date')::date IS NULL OR spent_on >= sqlc.narg('from_date')::date)
   AND (sqlc.narg('to_date')::date IS NULL OR spent_on <= sqlc.narg('to_date')::date)
-  AND (sqlc.narg('category_id')::uuid IS NULL OR category_id = sqlc.narg('category_id')::uuid)
+  AND (sqlc.narg('category_id')::integer IS NULL OR category_id = sqlc.narg('category_id')::integer)
   AND (
     sqlc.narg('search')::text IS NULL
     OR description ILIKE '%' || sqlc.narg('search')::text || '%'
@@ -59,7 +64,7 @@ SELECT count(*) FROM expenses
 WHERE store_id = sqlc.arg('store_id') AND deleted_at IS NULL
   AND (sqlc.narg('from_date')::date IS NULL OR spent_on >= sqlc.narg('from_date')::date)
   AND (sqlc.narg('to_date')::date IS NULL OR spent_on <= sqlc.narg('to_date')::date)
-  AND (sqlc.narg('category_id')::uuid IS NULL OR category_id = sqlc.narg('category_id')::uuid)
+  AND (sqlc.narg('category_id')::integer IS NULL OR category_id = sqlc.narg('category_id')::integer)
   AND (
     sqlc.narg('search')::text IS NULL
     OR description ILIKE '%' || sqlc.narg('search')::text || '%'

@@ -11,10 +11,103 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attachStoreCategory = `-- name: AttachStoreCategory :one
+INSERT INTO store_categories (store_id, category_id)
+VALUES ($1, $2)
+ON CONFLICT (store_id, category_id) DO UPDATE
+SET deleted_at = NULL,
+    is_active = true,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+RETURNING store_id, category_id, is_active, server_seq, created_at, updated_at, deleted_at
+`
+
+type AttachStoreCategoryParams struct {
+	StoreID    pgtype.UUID
+	CategoryID int32
+}
+
+func (q *Queries) AttachStoreCategory(ctx context.Context, arg AttachStoreCategoryParams) (StoreCategory, error) {
+	row := q.db.QueryRow(ctx, attachStoreCategory, arg.StoreID, arg.CategoryID)
+	var i StoreCategory
+	err := row.Scan(
+		&i.StoreID,
+		&i.CategoryID,
+		&i.IsActive,
+		&i.ServerSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const attachStoreExpenseCategory = `-- name: AttachStoreExpenseCategory :one
+INSERT INTO store_expense_categories (store_id, category_id)
+VALUES ($1, $2)
+ON CONFLICT (store_id, category_id) DO UPDATE
+SET deleted_at = NULL,
+    is_active = true,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+RETURNING store_id, category_id, is_active, server_seq, created_at, updated_at, deleted_at
+`
+
+type AttachStoreExpenseCategoryParams struct {
+	StoreID    pgtype.UUID
+	CategoryID int32
+}
+
+func (q *Queries) AttachStoreExpenseCategory(ctx context.Context, arg AttachStoreExpenseCategoryParams) (StoreExpenseCategory, error) {
+	row := q.db.QueryRow(ctx, attachStoreExpenseCategory, arg.StoreID, arg.CategoryID)
+	var i StoreExpenseCategory
+	err := row.Scan(
+		&i.StoreID,
+		&i.CategoryID,
+		&i.IsActive,
+		&i.ServerSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const attachStoreUnit = `-- name: AttachStoreUnit :one
+INSERT INTO store_units (store_id, unit_id)
+VALUES ($1, $2)
+ON CONFLICT (store_id, unit_id) DO UPDATE
+SET deleted_at = NULL,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+RETURNING store_id, unit_id, server_seq, created_at, updated_at, deleted_at
+`
+
+type AttachStoreUnitParams struct {
+	StoreID pgtype.UUID
+	UnitID  int32
+}
+
+func (q *Queries) AttachStoreUnit(ctx context.Context, arg AttachStoreUnitParams) (StoreUnit, error) {
+	row := q.db.QueryRow(ctx, attachStoreUnit, arg.StoreID, arg.UnitID)
+	var i StoreUnit
+	err := row.Scan(
+		&i.StoreID,
+		&i.UnitID,
+		&i.ServerSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const countCategories = `-- name: CountCategories :one
-SELECT count(*) FROM categories
-WHERE store_id = $1 AND deleted_at IS NULL
-  AND ($2::text IS NULL OR name ILIKE '%' || $2::text || '%')
+SELECT count(*)
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1 AND sc.deleted_at IS NULL
+  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%')
 `
 
 type CountCategoriesParams struct {
@@ -31,13 +124,13 @@ func (q *Queries) CountCategories(ctx context.Context, arg CountCategoriesParams
 
 const countProductsInCategory = `-- name: CountProductsInCategory :one
 SELECT count(*) FROM products
-WHERE store_id = $1 AND category_id = $2
+WHERE store_id = $1 AND category_id = $2::integer
   AND deleted_at IS NULL
 `
 
 type CountProductsInCategoryParams struct {
 	StoreID    pgtype.UUID
-	CategoryID pgtype.UUID
+	CategoryID int32
 }
 
 // §9.4: deleting a category that still has products is 409 STATE_CONFLICT.
@@ -50,12 +143,12 @@ func (q *Queries) CountProductsInCategory(ctx context.Context, arg CountProducts
 
 const countProductsInUnit = `-- name: CountProductsInUnit :one
 SELECT count(*) FROM products
-WHERE store_id = $1 AND unit_id = $2 AND deleted_at IS NULL
+WHERE store_id = $1 AND unit_id = $2::integer AND deleted_at IS NULL
 `
 
 type CountProductsInUnitParams struct {
 	StoreID pgtype.UUID
-	UnitID  pgtype.UUID
+	UnitID  int32
 }
 
 func (q *Queries) CountProductsInUnit(ctx context.Context, arg CountProductsInUnitParams) (int64, error) {
@@ -66,9 +159,11 @@ func (q *Queries) CountProductsInUnit(ctx context.Context, arg CountProductsInUn
 }
 
 const countUnits = `-- name: CountUnits :one
-SELECT count(*) FROM units
-WHERE store_id = $1 AND deleted_at IS NULL
-  AND ($2::text IS NULL OR name ILIKE '%' || $2::text || '%')
+SELECT count(*)
+FROM store_units su
+JOIN units u ON u.id = su.unit_id
+WHERE su.store_id = $1 AND su.deleted_at IS NULL
+  AND ($2::text IS NULL OR u.name ILIKE '%' || $2::text || '%')
 `
 
 type CountUnitsParams struct {
@@ -83,118 +178,34 @@ func (q *Queries) CountUnits(ctx context.Context, arg CountUnitsParams) (int64, 
 	return count, err
 }
 
-const createCategory = `-- name: CreateCategory :one
-
-INSERT INTO categories (id, store_id, name, slug)
-VALUES ($1, $2, $3, $4)
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateCategoryParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-	Slug    string
-}
-
-// Catalogue CRUD (§9.4, offset pagination §8.4).
-func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error) {
-	row := q.db.QueryRow(ctx, createCategory,
-		arg.ID,
-		arg.StoreID,
-		arg.Name,
-		arg.Slug,
-	)
-	var i Category
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.Slug,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
-}
-
-const createExpenseCategory = `-- name: CreateExpenseCategory :one
-INSERT INTO expense_categories (id, store_id, name, slug)
-VALUES ($1, $2, $3, $4)
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateExpenseCategoryParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-	Slug    string
-}
-
-func (q *Queries) CreateExpenseCategory(ctx context.Context, arg CreateExpenseCategoryParams) (ExpenseCategory, error) {
-	row := q.db.QueryRow(ctx, createExpenseCategory,
-		arg.ID,
-		arg.StoreID,
-		arg.Name,
-		arg.Slug,
-	)
-	var i ExpenseCategory
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.Slug,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
-}
-
-const createUnit = `-- name: CreateUnit :one
-INSERT INTO units (id, store_id, name)
-VALUES ($1, $2, $3)
-RETURNING id, store_id, name, created_at, updated_at, deleted_at, server_seq
-`
-
-type CreateUnitParams struct {
-	ID      pgtype.UUID
-	StoreID pgtype.UUID
-	Name    string
-}
-
-func (q *Queries) CreateUnit(ctx context.Context, arg CreateUnitParams) (Unit, error) {
-	row := q.db.QueryRow(ctx, createUnit, arg.ID, arg.StoreID, arg.Name)
-	var i Unit
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
-	)
-	return i, err
-}
-
 const getCategory = `-- name: GetCategory :one
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM categories
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT c.id, sc.store_id, c.name, c.slug, sc.is_active,
+       sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1 AND c.id = $2 AND sc.deleted_at IS NULL
 `
 
 type GetCategoryParams struct {
 	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	ID      int32
 }
 
-func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error) {
+type GetCategoryRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (GetCategoryRow, error) {
 	row := q.db.QueryRow(ctx, getCategory, arg.StoreID, arg.ID)
-	var i Category
+	var i GetCategoryRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -210,8 +221,11 @@ func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Categ
 }
 
 const getCategoryByName = `-- name: GetCategoryByName :one
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM categories
-WHERE store_id = $1 AND lower(name) = lower($2) AND deleted_at IS NULL
+SELECT c.id, sc.store_id, c.name, c.slug, sc.is_active,
+       sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1 AND lower(c.name) = lower($2) AND sc.deleted_at IS NULL
 `
 
 type GetCategoryByNameParams struct {
@@ -219,9 +233,21 @@ type GetCategoryByNameParams struct {
 	Lower   string
 }
 
-func (q *Queries) GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (Category, error) {
+type GetCategoryByNameRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (GetCategoryByNameRow, error) {
 	row := q.db.QueryRow(ctx, getCategoryByName, arg.StoreID, arg.Lower)
-	var i Category
+	var i GetCategoryByNameRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -237,8 +263,11 @@ func (q *Queries) GetCategoryByName(ctx context.Context, arg GetCategoryByNamePa
 }
 
 const getCategoryBySlug = `-- name: GetCategoryBySlug :one
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM categories
-WHERE store_id = $1 AND slug = $2 AND deleted_at IS NULL
+SELECT c.id, sc.store_id, c.name, c.slug, sc.is_active,
+       sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1 AND c.slug = $2 AND sc.deleted_at IS NULL
 `
 
 type GetCategoryBySlugParams struct {
@@ -246,9 +275,21 @@ type GetCategoryBySlugParams struct {
 	Slug    string
 }
 
-func (q *Queries) GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (Category, error) {
+type GetCategoryBySlugRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (GetCategoryBySlugRow, error) {
 	row := q.db.QueryRow(ctx, getCategoryBySlug, arg.StoreID, arg.Slug)
-	var i Category
+	var i GetCategoryBySlugRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -264,8 +305,11 @@ func (q *Queries) GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugPa
 }
 
 const getExpenseCategoryBySlug = `-- name: GetExpenseCategoryBySlug :one
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM expense_categories
-WHERE store_id = $1 AND slug = $2 AND deleted_at IS NULL
+SELECT ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+       sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
+FROM store_expense_categories sec
+JOIN expense_categories ec ON ec.id = sec.category_id
+WHERE sec.store_id = $1 AND ec.slug = $2 AND sec.deleted_at IS NULL
 `
 
 type GetExpenseCategoryBySlugParams struct {
@@ -273,9 +317,21 @@ type GetExpenseCategoryBySlugParams struct {
 	Slug    string
 }
 
-func (q *Queries) GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error) {
+type GetExpenseCategoryBySlugRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (GetExpenseCategoryBySlugRow, error) {
 	row := q.db.QueryRow(ctx, getExpenseCategoryBySlug, arg.StoreID, arg.Slug)
-	var i ExpenseCategory
+	var i GetExpenseCategoryBySlugRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -291,18 +347,31 @@ func (q *Queries) GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCa
 }
 
 const getUnit = `-- name: GetUnit :one
-SELECT id, store_id, name, created_at, updated_at, deleted_at, server_seq FROM units
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT u.id, su.store_id, u.name,
+       su.created_at, su.updated_at, su.deleted_at, su.server_seq
+FROM store_units su
+JOIN units u ON u.id = su.unit_id
+WHERE su.store_id = $1 AND u.id = $2 AND su.deleted_at IS NULL
 `
 
 type GetUnitParams struct {
 	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	ID      int32
 }
 
-func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) {
+type GetUnitRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (GetUnitRow, error) {
 	row := q.db.QueryRow(ctx, getUnit, arg.StoreID, arg.ID)
-	var i Unit
+	var i GetUnitRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -316,8 +385,11 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 }
 
 const getUnitByName = `-- name: GetUnitByName :one
-SELECT id, store_id, name, created_at, updated_at, deleted_at, server_seq FROM units
-WHERE store_id = $1 AND lower(name) = lower($2) AND deleted_at IS NULL
+SELECT u.id, su.store_id, u.name,
+       su.created_at, su.updated_at, su.deleted_at, su.server_seq
+FROM store_units su
+JOIN units u ON u.id = su.unit_id
+WHERE su.store_id = $1 AND lower(u.name) = lower($2) AND su.deleted_at IS NULL
 `
 
 type GetUnitByNameParams struct {
@@ -325,9 +397,19 @@ type GetUnitByNameParams struct {
 	Lower   string
 }
 
-func (q *Queries) GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (Unit, error) {
+type GetUnitByNameRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (GetUnitByNameRow, error) {
 	row := q.db.QueryRow(ctx, getUnitByName, arg.StoreID, arg.Lower)
-	var i Unit
+	var i GetUnitByNameRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -341,10 +423,13 @@ func (q *Queries) GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (U
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM categories
-WHERE store_id = $1 AND deleted_at IS NULL
-  AND ($2::text IS NULL OR name ILIKE '%' || $2::text || '%')
-ORDER BY name, id
+SELECT c.id, sc.store_id, c.name, c.slug, sc.is_active,
+       sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1 AND sc.deleted_at IS NULL
+  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%')
+ORDER BY c.name, c.id
 LIMIT $4 OFFSET $3
 `
 
@@ -355,7 +440,19 @@ type ListCategoriesParams struct {
 	Limit   int32
 }
 
-func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error) {
+type ListCategoriesRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) ([]ListCategoriesRow, error) {
 	rows, err := q.db.Query(ctx, listCategories,
 		arg.StoreID,
 		arg.Search,
@@ -366,9 +463,9 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Category{}
+	items := []ListCategoriesRow{}
 	for rows.Next() {
-		var i Category
+		var i ListCategoriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -391,20 +488,35 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listExpenseCategories = `-- name: ListExpenseCategories :many
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM expense_categories
-WHERE store_id = $1 AND deleted_at IS NULL
-ORDER BY name, id
+SELECT ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+       sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
+FROM store_expense_categories sec
+JOIN expense_categories ec ON ec.id = sec.category_id
+WHERE sec.store_id = $1 AND sec.deleted_at IS NULL
+ORDER BY ec.name, ec.id
 `
 
-func (q *Queries) ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ExpenseCategory, error) {
+type ListExpenseCategoriesRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ListExpenseCategoriesRow, error) {
 	rows, err := q.db.Query(ctx, listExpenseCategories, storeID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ExpenseCategory{}
+	items := []ListExpenseCategoriesRow{}
 	for rows.Next() {
-		var i ExpenseCategory
+		var i ListExpenseCategoriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -427,10 +539,13 @@ func (q *Queries) ListExpenseCategories(ctx context.Context, storeID pgtype.UUID
 }
 
 const listUnits = `-- name: ListUnits :many
-SELECT id, store_id, name, created_at, updated_at, deleted_at, server_seq FROM units
-WHERE store_id = $1 AND deleted_at IS NULL
-  AND ($2::text IS NULL OR name ILIKE '%' || $2::text || '%')
-ORDER BY name, id
+SELECT u.id, su.store_id, u.name,
+       su.created_at, su.updated_at, su.deleted_at, su.server_seq
+FROM store_units su
+JOIN units u ON u.id = su.unit_id
+WHERE su.store_id = $1 AND su.deleted_at IS NULL
+  AND ($2::text IS NULL OR u.name ILIKE '%' || $2::text || '%')
+ORDER BY u.name, u.id
 LIMIT $4 OFFSET $3
 `
 
@@ -441,7 +556,17 @@ type ListUnitsParams struct {
 	Limit   int32
 }
 
-func (q *Queries) ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, error) {
+type ListUnitsRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) ListUnits(ctx context.Context, arg ListUnitsParams) ([]ListUnitsRow, error) {
 	rows, err := q.db.Query(ctx, listUnits,
 		arg.StoreID,
 		arg.Search,
@@ -452,9 +577,9 @@ func (q *Queries) ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, e
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Unit{}
+	items := []ListUnitsRow{}
 	for rows.Next() {
-		var i Unit
+		var i ListUnitsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -474,22 +599,75 @@ func (q *Queries) ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, e
 	return items, nil
 }
 
+const reassignProductsCategory = `-- name: ReassignProductsCategory :exec
+UPDATE products
+SET category_id = $3,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+WHERE store_id = $1 AND category_id = $2 AND deleted_at IS NULL
+`
+
+type ReassignProductsCategoryParams struct {
+	StoreID      pgtype.UUID
+	CategoryID   pgtype.Int4
+	CategoryID_2 pgtype.Int4
+}
+
+func (q *Queries) ReassignProductsCategory(ctx context.Context, arg ReassignProductsCategoryParams) error {
+	_, err := q.db.Exec(ctx, reassignProductsCategory, arg.StoreID, arg.CategoryID, arg.CategoryID_2)
+	return err
+}
+
+const reassignProductsUnit = `-- name: ReassignProductsUnit :exec
+UPDATE products
+SET unit_id = $3,
+    server_seq = nextval('global_seq'),
+    updated_at = now()
+WHERE store_id = $1 AND unit_id = $2 AND deleted_at IS NULL
+`
+
+type ReassignProductsUnitParams struct {
+	StoreID  pgtype.UUID
+	UnitID   pgtype.Int4
+	UnitID_2 pgtype.Int4
+}
+
+func (q *Queries) ReassignProductsUnit(ctx context.Context, arg ReassignProductsUnitParams) error {
+	_, err := q.db.Exec(ctx, reassignProductsUnit, arg.StoreID, arg.UnitID, arg.UnitID_2)
+	return err
+}
+
 const softDeleteCategory = `-- name: SoftDeleteCategory :one
-UPDATE categories SET deleted_at = now(), is_active = false,
-  server_seq = nextval('global_seq'), updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
+UPDATE store_categories sc
+SET deleted_at = now(), is_active = false,
+    server_seq = nextval('global_seq'), updated_at = now()
+FROM categories c
+WHERE sc.store_id = $1 AND sc.category_id = $2 AND sc.deleted_at IS NULL AND c.id = sc.category_id
+RETURNING c.id, sc.store_id, c.name, c.slug, sc.is_active,
+          sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
 `
 
 type SoftDeleteCategoryParams struct {
-	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	StoreID    pgtype.UUID
+	CategoryID int32
 }
 
-// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
-func (q *Queries) SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error) {
-	row := q.db.QueryRow(ctx, softDeleteCategory, arg.StoreID, arg.ID)
-	var i Category
+type SoftDeleteCategoryRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+// Soft delete detaches the store link and bumps server_seq so offline devices receive a tombstone (§7.4).
+func (q *Queries) SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (SoftDeleteCategoryRow, error) {
+	row := q.db.QueryRow(ctx, softDeleteCategory, arg.StoreID, arg.CategoryID)
+	var i SoftDeleteCategoryRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -505,19 +683,33 @@ func (q *Queries) SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategory
 }
 
 const softDeleteUnit = `-- name: SoftDeleteUnit :one
-UPDATE units SET deleted_at = now(), server_seq = nextval('global_seq'), updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, created_at, updated_at, deleted_at, server_seq
+UPDATE store_units su
+SET deleted_at = now(),
+    server_seq = nextval('global_seq'), updated_at = now()
+FROM units u
+WHERE su.store_id = $1 AND su.unit_id = $2 AND su.deleted_at IS NULL AND u.id = su.unit_id
+RETURNING u.id, su.store_id, u.name,
+          su.created_at, su.updated_at, su.deleted_at, su.server_seq
 `
 
 type SoftDeleteUnitParams struct {
 	StoreID pgtype.UUID
-	ID      pgtype.UUID
+	UnitID  int32
 }
 
-func (q *Queries) SoftDeleteUnit(ctx context.Context, arg SoftDeleteUnitParams) (Unit, error) {
-	row := q.db.QueryRow(ctx, softDeleteUnit, arg.StoreID, arg.ID)
-	var i Unit
+type SoftDeleteUnitRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) SoftDeleteUnit(ctx context.Context, arg SoftDeleteUnitParams) (SoftDeleteUnitRow, error) {
+	row := q.db.QueryRow(ctx, softDeleteUnit, arg.StoreID, arg.UnitID)
+	var i SoftDeleteUnitRow
 	err := row.Scan(
 		&i.ID,
 		&i.StoreID,
@@ -530,58 +722,142 @@ func (q *Queries) SoftDeleteUnit(ctx context.Context, arg SoftDeleteUnitParams) 
 	return i, err
 }
 
-const updateCategory = `-- name: UpdateCategory :one
-UPDATE categories SET name = $3, updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq
+const suggestCategoryNames = `-- name: SuggestCategoryNames :many
+SELECT name
+FROM categories
+WHERE ($1::text IS NULL OR name ILIKE '%' || $1::text || '%')
+ORDER BY name ASC
+LIMIT $2
 `
 
-type UpdateCategoryParams struct {
-	StoreID pgtype.UUID
-	ID      pgtype.UUID
-	Name    string
+type SuggestCategoryNamesParams struct {
+	Search pgtype.Text
+	Limit  int32
 }
 
-func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error) {
-	row := q.db.QueryRow(ctx, updateCategory, arg.StoreID, arg.ID, arg.Name)
+// Cross-store suggestion pool: global canonical table, no tenant/store IDs.
+func (q *Queries) SuggestCategoryNames(ctx context.Context, arg SuggestCategoryNamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, suggestCategoryNames, arg.Search, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const suggestUnitNames = `-- name: SuggestUnitNames :many
+SELECT name
+FROM units
+WHERE ($1::text IS NULL OR name ILIKE '%' || $1::text || '%')
+ORDER BY name ASC
+LIMIT $2
+`
+
+type SuggestUnitNamesParams struct {
+	Search pgtype.Text
+	Limit  int32
+}
+
+// Cross-store suggestion pool: global canonical table, no tenant/store IDs.
+func (q *Queries) SuggestUnitNames(ctx context.Context, arg SuggestUnitNamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, suggestUnitNames, arg.Search, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertGlobalCategory = `-- name: UpsertGlobalCategory :one
+
+
+INSERT INTO categories (name, slug)
+VALUES ($1, $2)
+ON CONFLICT (slug) DO UPDATE SET name = categories.name
+RETURNING id, name, slug, created_at
+`
+
+type UpsertGlobalCategoryParams struct {
+	Name string
+	Slug string
+}
+
+// Catalogue CRUD (§9.4, offset pagination §8.4).
+// Categories, units, and expense_categories are global canonical tables with integer identity PKs;
+// per-store membership, soft-delete tombstones, and server_seq live on store_* join tables.
+// ---------------------------------------------------------------- categories --
+func (q *Queries) UpsertGlobalCategory(ctx context.Context, arg UpsertGlobalCategoryParams) (Category, error) {
+	row := q.db.QueryRow(ctx, upsertGlobalCategory, arg.Name, arg.Slug)
 	var i Category
 	err := row.Scan(
 		&i.ID,
-		&i.StoreID,
 		&i.Name,
 		&i.Slug,
-		&i.IsActive,
 		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
 	)
 	return i, err
 }
 
-const updateUnit = `-- name: UpdateUnit :one
-UPDATE units SET name = $3, updated_at = now()
-WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, store_id, name, created_at, updated_at, deleted_at, server_seq
+const upsertGlobalExpenseCategory = `-- name: UpsertGlobalExpenseCategory :one
+
+INSERT INTO expense_categories (name, slug)
+VALUES ($1, $2)
+ON CONFLICT (slug) DO UPDATE SET name = expense_categories.name
+RETURNING id, name, slug, created_at
 `
 
-type UpdateUnitParams struct {
-	StoreID pgtype.UUID
-	ID      pgtype.UUID
-	Name    string
+type UpsertGlobalExpenseCategoryParams struct {
+	Name string
+	Slug string
 }
 
-func (q *Queries) UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error) {
-	row := q.db.QueryRow(ctx, updateUnit, arg.StoreID, arg.ID, arg.Name)
-	var i Unit
+// ---------------------------------------------------------------- expense_categories --
+func (q *Queries) UpsertGlobalExpenseCategory(ctx context.Context, arg UpsertGlobalExpenseCategoryParams) (ExpenseCategory, error) {
+	row := q.db.QueryRow(ctx, upsertGlobalExpenseCategory, arg.Name, arg.Slug)
+	var i ExpenseCategory
 	err := row.Scan(
 		&i.ID,
-		&i.StoreID,
 		&i.Name,
+		&i.Slug,
 		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ServerSeq,
 	)
+	return i, err
+}
+
+const upsertGlobalUnit = `-- name: UpsertGlobalUnit :one
+
+INSERT INTO units (name)
+VALUES ($1)
+ON CONFLICT (lower(name)) DO UPDATE SET name = units.name
+RETURNING id, name, created_at
+`
+
+// ---------------------------------------------------------------- units --
+func (q *Queries) UpsertGlobalUnit(ctx context.Context, name string) (Unit, error) {
+	row := q.db.QueryRow(ctx, upsertGlobalUnit, name)
+	var i Unit
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }

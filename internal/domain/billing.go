@@ -117,7 +117,7 @@ type BillingOrder struct {
 
 // BillingOrderItem represents one branch included in a combined multi-branch renewal order.
 type BillingOrderItem struct {
-	ID          uuid.UUID
+	ID          int64
 	OrderID     uuid.UUID
 	StoreID     uuid.UUID
 	DeviceSeats int

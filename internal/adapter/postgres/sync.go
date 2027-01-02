@@ -59,7 +59,7 @@ func (r *syncRepo) PullChanges(ctx context.Context, storeID uuid.UUID, f domain.
 		return domain.SyncChanges{}, toDBErr(err)
 	}
 	for _, row := range cats {
-		out.Categories = append(out.Categories, categoryFrom(row))
+		out.Categories = append(out.Categories, categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 
 	units, err := r.q.SyncUnits(ctx, dbgen.SyncUnitsParams{
@@ -69,7 +69,7 @@ func (r *syncRepo) PullChanges(ctx context.Context, storeID uuid.UUID, f domain.
 		return domain.SyncChanges{}, toDBErr(err)
 	}
 	for _, row := range units {
-		out.Units = append(out.Units, unitFrom(row))
+		out.Units = append(out.Units, unitFromRow(row.ID, row.StoreID, row.Name, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 
 	expCats, err := r.q.SyncExpenseCategories(ctx, dbgen.SyncExpenseCategoriesParams{
@@ -79,7 +79,7 @@ func (r *syncRepo) PullChanges(ctx context.Context, storeID uuid.UUID, f domain.
 		return domain.SyncChanges{}, toDBErr(err)
 	}
 	for _, row := range expCats {
-		out.ExpenseCategories = append(out.ExpenseCategories, expenseCategoryFrom(row))
+		out.ExpenseCategories = append(out.ExpenseCategories, expenseCategoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq))
 	}
 
 	exps, err := r.q.SyncExpenses(ctx, dbgen.SyncExpensesParams{
@@ -102,7 +102,29 @@ func (r *syncRepo) PullChanges(ctx context.Context, storeID uuid.UUID, f domain.
 		out.Transactions = append(out.Transactions, transactionFrom(row))
 	}
 
-	return finalizeSyncChanges(f.Since, f.Limit, out), nil
+	res := finalizeSyncChanges(f.Since, f.Limit, out)
+	if len(res.Transactions) > 0 {
+		txnIDs := make([]uuid.UUID, len(res.Transactions))
+		for i, txn := range res.Transactions {
+			txnIDs[i] = txn.ID
+		}
+		itemRows, err := r.q.ListTransactionItemsByIDs(ctx, dbgen.ListTransactionItemsByIDsParams{
+			StoreID:        sid,
+			TransactionIds: uuidArray(txnIDs),
+		})
+		if err != nil {
+			return domain.SyncChanges{}, toDBErr(err)
+		}
+		itemsByTxn := make(map[uuid.UUID][]domain.TransactionItem, len(res.Transactions))
+		for _, row := range itemRows {
+			item := transactionItemFrom(row)
+			itemsByTxn[item.TransactionID] = append(itemsByTxn[item.TransactionID], item)
+		}
+		for i := range res.Transactions {
+			res.Transactions[i].Items = itemsByTxn[res.Transactions[i].ID]
+		}
+	}
+	return res, nil
 }
 
 // finalizeSyncChanges computes a safe monotonic cursor across all 6 tables (§7.4).

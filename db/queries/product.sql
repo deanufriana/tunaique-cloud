@@ -37,7 +37,7 @@ FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
 LEFT JOIN units u ON u.id = p.unit_id
 WHERE p.store_id = sqlc.arg('store_id') AND p.deleted_at IS NULL
-  AND (sqlc.narg('category_id')::uuid IS NULL OR p.category_id = sqlc.narg('category_id')::uuid)
+  AND (sqlc.narg('category_id')::integer IS NULL OR p.category_id = sqlc.narg('category_id')::integer)
   AND (sqlc.narg('is_active')::boolean IS NULL OR p.is_active = sqlc.narg('is_active')::boolean)
   AND (sqlc.narg('low_stock')::boolean IS NULL
        OR (p.stock < p.min_stock) = sqlc.narg('low_stock')::boolean)
@@ -63,7 +63,7 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 SELECT count(*)
 FROM products p
 WHERE p.store_id = sqlc.arg('store_id') AND p.deleted_at IS NULL
-  AND (sqlc.narg('category_id')::uuid IS NULL OR p.category_id = sqlc.narg('category_id')::uuid)
+  AND (sqlc.narg('category_id')::integer IS NULL OR p.category_id = sqlc.narg('category_id')::integer)
   AND (sqlc.narg('is_active')::boolean IS NULL OR p.is_active = sqlc.narg('is_active')::boolean)
   AND (sqlc.narg('low_stock')::boolean IS NULL
        OR (p.stock < p.min_stock) = sqlc.narg('low_stock')::boolean)
@@ -91,8 +91,8 @@ UPDATE products SET
   code        = COALESCE(sqlc.narg('code'), code),
   barcode     = COALESCE(sqlc.narg('barcode'), barcode),
   name        = COALESCE(sqlc.narg('name'), name),
-  category_id = CASE WHEN sqlc.narg('set_category')::boolean THEN sqlc.narg('category_id')::uuid ELSE category_id END,
-  unit_id     = CASE WHEN sqlc.narg('set_unit')::boolean     THEN sqlc.narg('unit_id')::uuid     ELSE unit_id     END,
+  category_id = CASE WHEN sqlc.narg('set_category')::boolean THEN sqlc.narg('category_id')::integer ELSE category_id END,
+  unit_id     = CASE WHEN sqlc.narg('set_unit')::boolean     THEN sqlc.narg('unit_id')::integer     ELSE unit_id     END,
   buy_price   = COALESCE(sqlc.narg('buy_price'), buy_price),
   sell_price  = COALESCE(sqlc.narg('sell_price'), sell_price),
   min_stock   = COALESCE(sqlc.narg('min_stock'), min_stock),
@@ -136,21 +136,20 @@ FOR UPDATE;
 
 -- name: InsertStockMovement :one
 INSERT INTO stock_movements (
-  id, store_id, product_id, type, qty_delta, stock_after,
+  store_id, product_id, type, qty_delta, stock_after,
   ref_type, ref_id, note, created_by, device_id, client_created_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: InsertStockMovementsBatch :exec
 INSERT INTO stock_movements (
-  id, store_id, product_id, type, qty_delta, stock_after,
+  store_id, product_id, type, qty_delta, stock_after,
   ref_type, ref_id, note, created_by, device_id, client_created_at
 )
 SELECT
-  a_id.val, a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
+  a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
   a_rtype.val, a_rid.val, a_note.val, a_by.val, a_dev.val, a_cat.val
-FROM unnest(sqlc.arg('ids')::uuid[])              WITH ORDINALITY AS a_id(val, ord)
-JOIN unnest(sqlc.arg('store_ids')::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
+FROM unnest(sqlc.arg('store_ids')::uuid[])        WITH ORDINALITY AS a_store(val, ord)
 JOIN unnest(sqlc.arg('product_ids')::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
 JOIN unnest(sqlc.arg('types')::text[])            WITH ORDINALITY AS a_type(val, ord)  USING (ord)
 JOIN unnest(sqlc.arg('qty_deltas')::integer[])    WITH ORDINALITY AS a_qty(val, ord)   USING (ord)

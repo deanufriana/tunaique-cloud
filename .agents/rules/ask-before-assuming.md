@@ -14,11 +14,11 @@ the correct move is to surface the gap, not to fill it quietly.
 
 Ask before writing code when any of these conditions are met:
 
-### 1.1 The contract or PRD has no specification or example
+### 1.1 The contract has no specification or example
 
 An endpoint or operation documented without request/response schemas or explicit state transitions.
 
-- **Signal:** a feature in `docs/PRD-BACKEND.md` with vague field requirements or missing status codes.
+- **Signal:** an endpoint in `docs/openapi.yaml` with vague field requirements or missing status codes.
 - **Do not:** invent database columns, DTO fields, or status codes, then code against them. Every field you guess is technical debt.
 - **Instead:** implement against the fields that _are_ documented, mark absent-tolerant fields, and ask for clarification on the exact requirements.
 
@@ -28,7 +28,7 @@ Enumerations, payment method codes, and state transition constants cannot be gue
 
 - **Signal:** payment types, sync status, invoice prefixes, role permissions, or error reason codes whose domain meaning is not fully specified.
 - **Do not:** invent enum variants or error sentinel strings to fill out a type.
-- **Instead:** check `internal/domain` and `docs/PRD-BACKEND.md` §6, hold existing constants verbatim, and ask before adding new domain codes.
+- **Instead:** check `internal/domain`, `README.md#rules-the-code-enforces`, and `docs/openapi.yaml`, hold existing constants verbatim, and ask before adding new domain codes.
 
 ### 1.3 A wrong value or calculation has a costly failure mode
 
@@ -36,12 +36,12 @@ Some operations route money, modify inventory ledgers, or enforce tenant isolati
 
 - **Signal:** money calculations, tax rates, rounding, stock ledger movements, multi-tenant database queries (`store_id`), authentication/RBAC.
 - **Do not:** infer financial math, allow floats to touch money paths, or write queries that omit `store_id` filtering.
-- **Instead:** consult `internal/pkg/money`, `docs/PRD-BACKEND.md` §6, and `tenant_test.go`. If a financial or isolation rule is ambiguous, ask immediately.
+- **Instead:** consult `internal/pkg/money`, `README.md#rules-the-code-enforces`, and `tenant_test.go`. If a financial or isolation rule is ambiguous, ask immediately.
 
-### 1.4 A deviation from PRD is contemplated or an existing deviation is encountered
+### 1.4 A deviation from a recorded decision is contemplated or an existing deviation is encountered
 
-- **Signal:** code behavior differs from `docs/PRD-BACKEND.md`, or a new endpoint seems to need a different pattern than the PRD specifies.
-- **Do not:** "fix" an existing deviation without checking `README.md`'s deviation table. The code wins over the PRD where a deviation is registered in the README.
+- **Signal:** code behavior differs from `docs/openapi.yaml` or `README.md`, or a new endpoint seems to need a different pattern than the recorded decisions specify.
+- **Do not:** "fix" an existing deviation without checking the `Decisions that differ from the original PRD` table in `README.md`. The code wins where a deviation is registered there.
 - **Instead:** if you believe a new deviation is required or an undocumented discrepancy exists, stop and confirm before altering behavior.
 
 ### 1.5 Unforced architectural deviations
@@ -65,8 +65,8 @@ Mock or seed records representing money or inventory.
 Seed files and test fixtures represent past beliefs, not the normative contract.
 
 - **Signal:** typing a struct field or enum value based solely on what `cmd/seed` or a test fixture currently supplies.
-- **Do not:** treat fixtures as ground truth. `docs/PRD-BACKEND.md` and `docs/openapi.yaml` are the contracts.
-- **Instead:** confirm against the PRD, OpenAPI spec, or ask for clarification.
+- **Do not:** treat fixtures as ground truth. `docs/openapi.yaml` and `README.md` (enforced rules and recorded decisions) are the contracts.
+- **Instead:** confirm against the OpenAPI spec, README, or ask for clarification.
 
 ---
 
@@ -88,14 +88,14 @@ It is safe to proceed without asking when following established codebase convent
 ### 3.1 State the gap with its blast radius
 
 A concern raised in passing inside a long response gets overlooked. Report gaps clearly:
-- Cite the relevant section: e.g. `PRD-BACKEND.md §6.2`, `README.md` deviation #12, or `AGENTS.md` trap 7.
+- Cite the relevant section: e.g. a `README.md` rule or recorded decision, an operation in `docs/openapi.yaml`, or `README.md#traps` trap 7.
 - Quantify the impact: e.g. "Missing `store_id` on query would permit cross-tenant reads across all stores."
 
 ### 3.2 Distinguish Documented vs. Inferred vs. Invented
 
 | Tier | Meaning |
 | :--- | :------ |
-| **Documented** | Appears in `docs/PRD-BACKEND.md`, `README.md`, or `docs/openapi.yaml`. |
+| **Documented** | Appears in `README.md`, `docs/openapi.yaml`, or the tests that enforce a rule. |
 | **Inferred** | Logically necessitated by an existing documented pattern or interface. |
 | **Invented** | No spec or code basis; assumed without confirmation. |
 
@@ -104,7 +104,7 @@ A concern raised in passing inside a long response gets overlooked. Report gaps 
 If an assumption was agreed upon or strictly necessary to proceed, document it in place:
 
 ```go
-// NOTE(assumption): PRD §9.6 omits max length for customer phone;
+// NOTE(assumption): openapi.yaml omits max length for customer phone;
 // validated to 32 characters matching user phone standard.
 ```
 
@@ -113,7 +113,7 @@ If an assumption was agreed upon or strictly necessary to proceed, document it i
 Before declaring work complete or tests passing, execute the verification suite:
 - Run `make test` and inspect output.
 - Run `make lint` and `make verify-sqlc`.
-- Audit changes against DoD §14 in `docs/PRD-BACKEND.md`.
+- Audit changes against the rules, traps, and checklist in `README.md`.
 
 ---
 
@@ -121,7 +121,7 @@ Before declaring work complete or tests passing, execute the verification suite:
 
 Before reporting a backend task or endpoint complete:
 
-- [ ] Every business rule cites its PRD section (`§N.M`) or registered deviation.
+- [ ] Every business rule cites a `README.md` rule/trap or a recorded decision.
 - [ ] Every repository method is tenant-scoped with `store_id` and declared in `tenant_test.go`.
 - [ ] No floats touch money calculations; integer rupiah and basis points only.
 - [ ] Layering boundaries respected (`internal/architecture/layering_test.go` passes).

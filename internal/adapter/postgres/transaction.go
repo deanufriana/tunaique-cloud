@@ -45,9 +45,7 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 			domain.ErrStateConflict)
 	}
 
-	var oversells []oversellEvent
 	err := db.RetryTx(ctx, r.pool, func(tx pgx.Tx) error {
-		oversells = nil
 		txRepos := NewRepos(tx)
 		queries := dbgen.New(tx)
 
@@ -107,16 +105,14 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 		}
 		created.Items = items
 
-		_, ovs, err := (&stockRepo{q: queries}).applyLockedBatch(ctx, in.StoreID, locked, plan.Movements)
+		_, err = (&stockRepo{q: queries}).applyLockedBatch(ctx, in.StoreID, locked, plan.Movements)
 		if err != nil {
 			return err
 		}
-		oversells = ovs
 
 		userID := txn.CashierID
 		storeID := in.StoreID
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID:         uuid.NewV7(),
 			StoreID:    &storeID,
 			ActorID:    &userID,
 			Action:     "transaction.create",
@@ -130,10 +126,6 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 	})
 	if err != nil {
 		return domain.Transaction{}, err
-	}
-	for _, ev := range oversells {
-		// Best-effort outside the committed transaction so a failure cannot abort the sale.
-		_ = r.stocks.recordOversellConflict(ctx, ev.m, ev.projected)
 	}
 	return created, nil
 }
@@ -297,7 +289,6 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 				continue
 			}
 			if _, err := txRepos.Stock.ApplyStockChange(ctx, domain.Movement{
-				ID:        uuid.NewV7(),
 				StoreID:   in.StoreID,
 				ProductID: uuid.UUID(item.ProductID.Bytes),
 				Type:      domain.MovementVoidRestore,
@@ -316,7 +307,7 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 		beforeJSON, _ := json.Marshal(map[string]any{"status": domain.TxnPaid, "invoiceNo": txn.InvoiceNo})
 		afterJSON, _ := json.Marshal(map[string]any{"status": txn.Status, "invoiceNo": txn.InvoiceNo, "reason": in.Reason})
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
+			StoreID: &storeID, ActorID: &userID,
 			Action: "transaction.void", EntityType: "transaction", EntityID: &in.TxnID,
 			Before: beforeJSON,
 			After:  afterJSON,
@@ -445,7 +436,6 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 
 			if itemTxn.ProductID != nil {
 				if _, err := txRepos.Stock.ApplyStockChange(ctx, domain.Movement{
-					ID:        uuid.NewV7(),
 					StoreID:   in.StoreID,
 					ProductID: *itemTxn.ProductID,
 					Type:      domain.MovementSaleReturn,
@@ -526,7 +516,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 		userID := in.Actor.UserID
 		storeID := in.StoreID
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
+			StoreID: &storeID, ActorID: &userID,
 			Action: "transaction.refund", EntityType: "transaction", EntityID: &in.TxnID,
 			Before: auditJSON(txn, ""),
 			After:  auditJSON(out, ""),

@@ -43,8 +43,8 @@ SELECT EXISTS(
 );
 
 -- name: UpsertSeat :one
-INSERT INTO license_seats (id, license_id, store_id, device_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO license_seats (license_id, store_id, device_id)
+VALUES ($1, $2, $3)
 ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now(), revoked_at = NULL
 RETURNING *;
 

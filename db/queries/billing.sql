@@ -61,8 +61,8 @@ ORDER BY created_at DESC
 LIMIT $2;
 
 -- name: CreateBillingOrderItem :one
-INSERT INTO billing_order_items (id, order_id, store_id, device_seats, amount_idr)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO billing_order_items (order_id, store_id, device_seats, amount_idr)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: ListBillingOrderItemsByOrder :many

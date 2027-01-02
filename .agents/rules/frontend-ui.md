@@ -4,7 +4,7 @@ description: Vue 3 + Tailwind v4 + reka-ui component composition, view states, a
 
 # Frontend UI Composition, Accessibility & Forms
 
-Visual tokens, spacing, and typography live in [`web/DESIGN.md`](../../web/DESIGN.md). Tech stack, API contract (`lowerCamelCase`, `X-Store-Id`), and commands (`make web-check`, `make web-build`) live in [`.agents/rules/web-frontend.md`](web-frontend.md). This file covers component composition, view states, accessibility, and forms inside `web/`.
+Visual tokens, spacing, and typography live in [`README.md`](../../README.md#web-portal) and `web/src/assets/main.css`. Tech stack, API contract (`lowerCamelCase`, `X-Store-Id`), and commands (`make web-check`, `make web-build`) live in [`.agents/rules/web-frontend.md`](web-frontend.md). This file covers component composition, view states, accessibility, and forms inside `web/`.
 
 ## 1. Top Mistakes (check before finishing)
 

@@ -303,7 +303,7 @@ func (h *AdminHandler) ListAudit(c *gin.Context) {
 			return
 		}
 		in.AfterTime = &t
-		if id, err := uuid.Parse(c.Query("afterId")); err == nil {
+		if id, err := strconv.ParseInt(c.Query("afterId"), 10, 64); err == nil && id > 0 {
 			in.AfterID = &id
 		}
 	}
@@ -314,7 +314,7 @@ func (h *AdminHandler) ListAudit(c *gin.Context) {
 	}
 	var cursor string
 	if page.NextCursor != nil {
-		cursor = page.NextCursor.CreatedAt.UTC().Format(time.RFC3339) + "|" + page.NextCursor.ID.String()
+		cursor = page.NextCursor.CreatedAt.UTC().Format(time.RFC3339) + "|" + strconv.FormatInt(page.NextCursor.ID, 10)
 	}
 	c.JSON(http.StatusOK, httpx.CursorEnvelope[usecase.AuditEntry]{Data: page.Data, NextCursor: cursor})
 }

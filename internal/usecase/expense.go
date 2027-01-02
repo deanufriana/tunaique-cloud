@@ -23,17 +23,25 @@ type ExpenseUsecase interface {
 	Delete(ctx context.Context, actor domain.Actor, id uuid.UUID) error
 
 	CreateCategory(ctx context.Context, actor domain.Actor, name string) (domain.ExpenseCategory, error)
-	UpdateCategory(ctx context.Context, actor domain.Actor, id uuid.UUID, name string) (domain.ExpenseCategory, error)
-	DeleteCategory(ctx context.Context, actor domain.Actor, id uuid.UUID) error
+	UpdateCategory(ctx context.Context, actor domain.Actor, id int32, name string) (domain.ExpenseCategory, error)
+	DeleteCategory(ctx context.Context, actor domain.Actor, id int32) error
 }
 
 type expenseService struct {
 	repos repository.Repository
+	txm   repository.TxManager
 	now   func() time.Time
 }
 
-func NewExpenseService(repos repository.Repository) *expenseService {
-	return &expenseService{repos: repos, now: time.Now}
+func NewExpenseService(repos repository.Repository, txm repository.TxManager) *expenseService {
+	return &expenseService{repos: repos, txm: txm, now: time.Now}
+}
+
+func (s *expenseService) inTx(ctx context.Context, fn func(context.Context, repository.Repository) error) error {
+	if s.txm != nil {
+		return s.txm.InTx(ctx, fn)
+	}
+	return fn(ctx, s.repos)
 }
 
 func (s *expenseService) List(ctx context.Context, actor domain.Actor, f domain.ExpenseFilter) (domain.Page[domain.Expense], error) {
@@ -105,7 +113,7 @@ func (s *expenseService) Create(ctx context.Context, actor domain.Actor, in doma
 		return domain.Expense{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "expense.create", EntityType: "expense", EntityID: &created.ID,
 		After: jsonRaw(map[string]any{
 			"categoryName": created.CategoryName,
@@ -151,7 +159,7 @@ func (s *expenseService) Update(ctx context.Context, actor domain.Actor, id uuid
 		return domain.Expense{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "expense.update", EntityType: "expense", EntityID: &id,
 		Before: jsonRaw(map[string]any{"description": before.Description, "amount": before.Amount, "paidFrom": before.PaidFrom}),
 		After:  jsonRaw(map[string]any{"description": updated.Description, "amount": updated.Amount, "paidFrom": updated.PaidFrom}),
@@ -171,7 +179,7 @@ func (s *expenseService) Delete(ctx context.Context, actor domain.Actor, id uuid
 		return err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "expense.delete", EntityType: "expense", EntityID: &id,
 		Before: jsonRaw(map[string]any{"description": before.Description, "amount": before.Amount}),
 	})
@@ -190,21 +198,15 @@ func (s *expenseService) CreateCategory(ctx context.Context, actor domain.Actor,
 		return domain.ExpenseCategory{}, domain.NewValidation("expense category name is required",
 			domain.FieldError{Field: "name", Message: "is required"})
 	}
-	slug, err := UniqueSlug(Slugify(name), func(candidate string) (bool, error) {
-		_, err := s.repos.ExpenseCategory.GetBySlug(ctx, actor.StoreID, candidate)
-		if errors.Is(err, domain.ErrNotFound) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		return true, nil
-	})
-	if err != nil {
+	slug := Slugify(name)
+	existing, err := s.repos.ExpenseCategory.GetBySlug(ctx, actor.StoreID, slug)
+	if err == nil {
+		return existing, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
 		return domain.ExpenseCategory{}, err
 	}
 	created, err := s.repos.ExpenseCategory.Create(ctx, domain.ExpenseCategory{
-		ID:      uuid.NewV7(),
 		StoreID: actor.StoreID,
 		Name:    name,
 		Slug:    slug,
@@ -213,14 +215,14 @@ func (s *expenseService) CreateCategory(ctx context.Context, actor domain.Actor,
 		return domain.ExpenseCategory{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
-		Action: "expense_category.create", EntityType: "expense_category", EntityID: &created.ID,
-		After: jsonRaw(map[string]any{"name": created.Name, "slug": created.Slug}),
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		Action: "expense_category.create", EntityType: "expense_category",
+		After: jsonRaw(map[string]any{"id": created.ID, "name": created.Name, "slug": created.Slug}),
 	})
 	return created, nil
 }
 
-func (s *expenseService) UpdateCategory(ctx context.Context, actor domain.Actor, id uuid.UUID, name string) (domain.ExpenseCategory, error) {
+func (s *expenseService) UpdateCategory(ctx context.Context, actor domain.Actor, id int32, name string) (domain.ExpenseCategory, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.ExpenseCategory{}, err
 	}
@@ -236,20 +238,40 @@ func (s *expenseService) UpdateCategory(ctx context.Context, actor domain.Actor,
 	if err != nil {
 		return domain.ExpenseCategory{}, err
 	}
-	updated, err := s.repos.ExpenseCategory.Update(ctx, actor.StoreID, id, name)
+	slug := Slugify(name)
+	if slug == before.Slug {
+		return before, nil
+	}
+	var updated domain.ExpenseCategory
+	err = s.inTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		var txErr error
+		updated, txErr = repos.ExpenseCategory.Create(ctx, domain.ExpenseCategory{
+			StoreID: actor.StoreID,
+			Name:    name,
+			Slug:    slug,
+		})
+		if txErr != nil {
+			return txErr
+		}
+		if txErr = repos.ExpenseCategory.ReassignExpenses(ctx, actor.StoreID, before.ID, updated.ID, updated.Name); txErr != nil {
+			return txErr
+		}
+		_, txErr = repos.ExpenseCategory.SoftDelete(ctx, actor.StoreID, before.ID)
+		return txErr
+	})
 	if err != nil {
 		return domain.ExpenseCategory{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
-		Action: "expense_category.update", EntityType: "expense_category", EntityID: &id,
-		Before: jsonRaw(map[string]any{"name": before.Name}),
-		After:  jsonRaw(map[string]any{"name": updated.Name}),
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		Action: "expense_category.update", EntityType: "expense_category",
+		Before: jsonRaw(map[string]any{"id": before.ID, "name": before.Name, "slug": before.Slug}),
+		After:  jsonRaw(map[string]any{"id": updated.ID, "name": updated.Name, "slug": updated.Slug}),
 	})
 	return updated, nil
 }
 
-func (s *expenseService) DeleteCategory(ctx context.Context, actor domain.Actor, id uuid.UUID) error {
+func (s *expenseService) DeleteCategory(ctx context.Context, actor domain.Actor, id int32) error {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return err
 	}
@@ -271,16 +293,16 @@ func (s *expenseService) DeleteCategory(ctx context.Context, actor domain.Actor,
 		return err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
-		Action: "expense_category.delete", EntityType: "expense_category", EntityID: &id,
-		Before: jsonRaw(map[string]any{"name": before.Name}),
+		StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		Action: "expense_category.delete", EntityType: "expense_category",
+		Before: jsonRaw(map[string]any{"id": before.ID, "name": before.Name}),
 	})
 	return nil
 }
 
 func (s *expenseService) validateExpenseInput(
 	ctx context.Context, storeID uuid.UUID, loc *time.Location, in domain.ExpenseInput,
-) (*uuid.UUID, string, time.Time, domain.ExpensePaidFrom, string, error) {
+) (*int32, string, time.Time, domain.ExpensePaidFrom, string, error) {
 	desc := strings.TrimSpace(in.Description)
 	if desc == "" {
 		return nil, "", time.Time{}, "", "", domain.NewValidation("description is required",
@@ -316,8 +338,8 @@ func (s *expenseService) validateExpenseInput(
 	}
 
 	catName := "Lainnya"
-	var catID *uuid.UUID
-	if in.CategoryID != nil && *in.CategoryID != uuid.Nil() {
+	var catID *int32
+	if in.CategoryID != nil && *in.CategoryID > 0 {
 		cat, err := s.repos.ExpenseCategory.Get(ctx, storeID, *in.CategoryID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {

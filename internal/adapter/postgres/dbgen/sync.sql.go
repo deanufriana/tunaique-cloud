@@ -15,9 +15,9 @@ const getLatestStoreSeq = `-- name: GetLatestStoreSeq :one
 
 SELECT GREATEST(
   COALESCE((SELECT max(p.server_seq) FROM products p WHERE p.store_id = $1::uuid AND ($2::timestamptz IS NULL OR p.updated_at <= $2::timestamptz)), 0),
-  COALESCE((SELECT max(c.server_seq) FROM categories c WHERE c.store_id = $1::uuid AND ($2::timestamptz IS NULL OR c.updated_at <= $2::timestamptz)), 0),
-  COALESCE((SELECT max(u.server_seq) FROM units u WHERE u.store_id = $1::uuid AND ($2::timestamptz IS NULL OR u.updated_at <= $2::timestamptz)), 0),
-  COALESCE((SELECT max(ec.server_seq) FROM expense_categories ec WHERE ec.store_id = $1::uuid AND ($2::timestamptz IS NULL OR ec.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(sc.server_seq) FROM store_categories sc WHERE sc.store_id = $1::uuid AND ($2::timestamptz IS NULL OR sc.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(su.server_seq) FROM store_units su WHERE su.store_id = $1::uuid AND ($2::timestamptz IS NULL OR su.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(sec.server_seq) FROM store_expense_categories sec WHERE sec.store_id = $1::uuid AND ($2::timestamptz IS NULL OR sec.updated_at <= $2::timestamptz)), 0),
   COALESCE((SELECT max(e.server_seq) FROM expenses e WHERE e.store_id = $1::uuid AND ($2::timestamptz IS NULL OR e.updated_at <= $2::timestamptz)), 0),
   COALESCE((SELECT max(t.server_seq) FROM transactions t WHERE t.store_id = $1::uuid AND ($2::timestamptz IS NULL OR t.updated_at <= $2::timestamptz)), 0)
 )::bigint AS latest_seq
@@ -39,11 +39,14 @@ func (q *Queries) GetLatestStoreSeq(ctx context.Context, arg GetLatestStoreSeqPa
 }
 
 const syncCategories = `-- name: SyncCategories :many
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM categories
-WHERE store_id = $1
-  AND server_seq > $2
-  AND ($3::timestamptz IS NULL OR updated_at <= $3::timestamptz)
-ORDER BY server_seq ASC
+SELECT c.id, sc.store_id, c.name, c.slug, sc.is_active,
+       sc.created_at, sc.updated_at, sc.deleted_at, sc.server_seq
+FROM store_categories sc
+JOIN categories c ON c.id = sc.category_id
+WHERE sc.store_id = $1
+  AND sc.server_seq > $2
+  AND ($3::timestamptz IS NULL OR sc.updated_at <= $3::timestamptz)
+ORDER BY sc.server_seq ASC
 LIMIT $4
 `
 
@@ -54,7 +57,19 @@ type SyncCategoriesParams struct {
 	Limit   int32
 }
 
-func (q *Queries) SyncCategories(ctx context.Context, arg SyncCategoriesParams) ([]Category, error) {
+type SyncCategoriesRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) SyncCategories(ctx context.Context, arg SyncCategoriesParams) ([]SyncCategoriesRow, error) {
 	rows, err := q.db.Query(ctx, syncCategories,
 		arg.StoreID,
 		arg.Since,
@@ -65,9 +80,9 @@ func (q *Queries) SyncCategories(ctx context.Context, arg SyncCategoriesParams) 
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Category{}
+	items := []SyncCategoriesRow{}
 	for rows.Next() {
-		var i Category
+		var i SyncCategoriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -90,11 +105,14 @@ func (q *Queries) SyncCategories(ctx context.Context, arg SyncCategoriesParams) 
 }
 
 const syncExpenseCategories = `-- name: SyncExpenseCategories :many
-SELECT id, store_id, name, slug, is_active, created_at, updated_at, deleted_at, server_seq FROM expense_categories
-WHERE store_id = $1
-  AND server_seq > $2
-  AND ($3::timestamptz IS NULL OR updated_at <= $3::timestamptz)
-ORDER BY server_seq ASC
+SELECT ec.id, sec.store_id, ec.name, ec.slug, sec.is_active,
+       sec.created_at, sec.updated_at, sec.deleted_at, sec.server_seq
+FROM store_expense_categories sec
+JOIN expense_categories ec ON ec.id = sec.category_id
+WHERE sec.store_id = $1
+  AND sec.server_seq > $2
+  AND ($3::timestamptz IS NULL OR sec.updated_at <= $3::timestamptz)
+ORDER BY sec.server_seq ASC
 LIMIT $4
 `
 
@@ -105,7 +123,19 @@ type SyncExpenseCategoriesParams struct {
 	Limit   int32
 }
 
-func (q *Queries) SyncExpenseCategories(ctx context.Context, arg SyncExpenseCategoriesParams) ([]ExpenseCategory, error) {
+type SyncExpenseCategoriesRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	Slug      string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) SyncExpenseCategories(ctx context.Context, arg SyncExpenseCategoriesParams) ([]SyncExpenseCategoriesRow, error) {
 	rows, err := q.db.Query(ctx, syncExpenseCategories,
 		arg.StoreID,
 		arg.Since,
@@ -116,9 +146,9 @@ func (q *Queries) SyncExpenseCategories(ctx context.Context, arg SyncExpenseCate
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ExpenseCategory{}
+	items := []SyncExpenseCategoriesRow{}
 	for rows.Next() {
-		var i ExpenseCategory
+		var i SyncExpenseCategoriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -141,7 +171,7 @@ func (q *Queries) SyncExpenseCategories(ctx context.Context, arg SyncExpenseCate
 }
 
 const syncExpenses = `-- name: SyncExpenses :many
-SELECT id, store_id, category_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq FROM expenses
+SELECT id, store_id, category_name, description, amount, spent_on, paid_from, receipt_image_url, created_by, created_by_name, client_created_at, created_at, updated_at, deleted_at, server_seq, category_id FROM expenses
 WHERE store_id = $1
   AND server_seq > $2
   AND ($3::timestamptz IS NULL OR updated_at <= $3::timestamptz)
@@ -173,7 +203,6 @@ func (q *Queries) SyncExpenses(ctx context.Context, arg SyncExpensesParams) ([]E
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
-			&i.CategoryID,
 			&i.CategoryName,
 			&i.Description,
 			&i.Amount,
@@ -187,6 +216,7 @@ func (q *Queries) SyncExpenses(ctx context.Context, arg SyncExpensesParams) ([]E
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
 		); err != nil {
 			return nil, err
 		}
@@ -199,7 +229,7 @@ func (q *Queries) SyncExpenses(ctx context.Context, arg SyncExpensesParams) ([]E
 }
 
 const syncProducts = `-- name: SyncProducts :many
-SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+SELECT id, store_id, code, barcode, name, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq, category_id, unit_id FROM products
 WHERE store_id = $1
   AND server_seq > $2
   AND ($3::timestamptz IS NULL OR updated_at <= $3::timestamptz)
@@ -234,8 +264,6 @@ func (q *Queries) SyncProducts(ctx context.Context, arg SyncProductsParams) ([]P
 			&i.Code,
 			&i.Barcode,
 			&i.Name,
-			&i.CategoryID,
-			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
 			&i.MinPrice,
@@ -250,6 +278,8 @@ func (q *Queries) SyncProducts(ctx context.Context, arg SyncProductsParams) ([]P
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ServerSeq,
+			&i.CategoryID,
+			&i.UnitID,
 		); err != nil {
 			return nil, err
 		}
@@ -334,11 +364,14 @@ func (q *Queries) SyncTransactions(ctx context.Context, arg SyncTransactionsPara
 }
 
 const syncUnits = `-- name: SyncUnits :many
-SELECT id, store_id, name, created_at, updated_at, deleted_at, server_seq FROM units
-WHERE store_id = $1
-  AND server_seq > $2
-  AND ($3::timestamptz IS NULL OR updated_at <= $3::timestamptz)
-ORDER BY server_seq ASC
+SELECT u.id, su.store_id, u.name,
+       su.created_at, su.updated_at, su.deleted_at, su.server_seq
+FROM store_units su
+JOIN units u ON u.id = su.unit_id
+WHERE su.store_id = $1
+  AND su.server_seq > $2
+  AND ($3::timestamptz IS NULL OR su.updated_at <= $3::timestamptz)
+ORDER BY su.server_seq ASC
 LIMIT $4
 `
 
@@ -349,7 +382,17 @@ type SyncUnitsParams struct {
 	Limit   int32
 }
 
-func (q *Queries) SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]Unit, error) {
+type SyncUnitsRow struct {
+	ID        int32
+	StoreID   pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	ServerSeq int64
+}
+
+func (q *Queries) SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]SyncUnitsRow, error) {
 	rows, err := q.db.Query(ctx, syncUnits,
 		arg.StoreID,
 		arg.Since,
@@ -360,9 +403,9 @@ func (q *Queries) SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]Unit, e
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Unit{}
+	items := []SyncUnitsRow{}
 	for rows.Next() {
-		var i Unit
+		var i SyncUnitsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,

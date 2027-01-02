@@ -62,7 +62,7 @@ func (s *authService) ForgotPassword(ctx context.Context, email, locale string, 
 		return nil
 	}
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &user.ID, Action: "auth.password_reset_requested",
+		ActorID: &user.ID, Action: "auth.password_reset_requested",
 		EntityType: "user", EntityID: &user.ID,
 	})
 	return nil
@@ -110,7 +110,7 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 		return err
 	}
 	return audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &userID, Action: "auth.password_reset",
+		ActorID: &userID, Action: "auth.password_reset",
 		EntityType: "user", EntityID: &userID,
 	})
 }
@@ -147,7 +147,7 @@ func (s *authService) sendVerificationEmail(ctx context.Context, user domain.Use
 		return
 	}
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &user.ID, Action: "auth.email_verification_sent",
+		ActorID: &user.ID, Action: "auth.email_verification_sent",
 		EntityType: "user", EntityID: &user.ID,
 	})
 }
@@ -174,7 +174,7 @@ func (s *authService) VerifyEmail(ctx context.Context, token string, auth AuthIn
 		return err
 	}
 	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &userID, Action: "auth.email_verified",
+		ActorID: &userID, Action: "auth.email_verified",
 		EntityType: "user", EntityID: &userID,
 	})
 	return nil
@@ -220,7 +220,7 @@ func (s *authService) ChangePassword(ctx context.Context, userID uuid.UUID, curr
 		return err
 	}
 	return audit(ctx, s.repos, auth, repository.AuditEntry{
-		ID: uuid.NewV7(), ActorID: &userID, Action: "auth.password_change",
+		ActorID: &userID, Action: "auth.password_change",
 		EntityType: "user", EntityID: &userID,
 	})
 }

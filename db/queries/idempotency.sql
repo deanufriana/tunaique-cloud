@@ -32,8 +32,3 @@ DELETE FROM idempotency_keys WHERE created_at < $1;
 
 -- name: CountIdempotencyKeys :one
 SELECT count(*) FROM idempotency_keys WHERE store_id = $1 AND endpoint = $2;
--- §7.7: record offline oversells; caller ignores errors.
--- name: CreateSyncConflict :one
-INSERT INTO sync_conflicts (id, store_id, entity_type, entity_id, reason, local_payload, remote_payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING *;

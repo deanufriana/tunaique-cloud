@@ -4,7 +4,7 @@ description: Go 1.27 modernization, error handling, structured logging, and test
 
 # Go Backend Standards (Go 1.27)
 
-Hexagonal architecture (`http handler → usecase → repository interface → postgres`), layering rules, and tenant scoping live in [`AGENTS.md`](../../AGENTS.md) and [`.agents/rules/code-organization.md`](code-organization.md).
+Hexagonal architecture (`http handler → usecase → repository interface → postgres`), layering rules, and tenant scoping live in [`README.md`](../../README.md#traps) and [`.agents/rules/code-organization.md`](code-organization.md).
 
 ## 1. Modernization & Anti-Over-Engineering
 
@@ -35,7 +35,7 @@ Run `go fix -diff ./...` before manual refactoring, apply safe suggestions, and 
 
 - **Wrap with context**: Always use `fmt.Errorf("...: %w", err)` for traceability.
 - **Layering**: Use domain errors (`domain.ErrNotFound`, `domain.StateConflictError`, `domain.ErrUnauthorized`, `domain.ErrForbidden`) in usecases — never `*gin.Context`, `net/http`, or `pgx` types (enforced by `internal/architecture/layering_test.go`).
-- **Never silently discard errors** — **except** documented non-blocking audit writes (`_ = audit(...)`) after an operation that already took money (see `AGENTS.md` Trap #6). Inside the checkout transaction, an audit failure *must* abort the sale.
+- **Never silently discard errors** — **except** documented non-blocking audit writes (`_ = audit(...)`) after an operation that already took money (see `README.md#traps` Trap 6). Inside the checkout transaction, an audit failure *must* abort the sale.
 - **Early returns**: Handle error paths first and return early; keep the happy path at the top level.
 - **Return after handler error**: In Gin handlers, always `return` immediately after writing an error response via `httpx`.
 

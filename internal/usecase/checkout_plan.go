@@ -149,7 +149,6 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			continue
 		}
 		movements = append(movements, domain.Movement{
-			ID:        uuid.NewV7(),
 			StoreID:   in.StoreID,
 			ProductID: *item.ProductID,
 			Type:      domain.MovementSale,

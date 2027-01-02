@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/json/jsontext"
 	"net/netip"
+	"sort"
 	"uuid"
 
 	"tunaique-cloud/internal/adapter/postgres/dbgen"
@@ -21,7 +23,6 @@ var _ repository.AuditRepo = (*auditRepo)(nil)
 // them: an audit write must never roll back a sale that already took money.
 func (r *auditRepo) Create(ctx context.Context, e repository.AuditEntry) error {
 	_, err := r.q.InsertAuditLog(ctx, dbgen.InsertAuditLogParams{
-		ID:         toUUID(e.ID),
 		StoreID:    uuidOrNil(deref(e.StoreID)),
 		ActorID:    uuidOrNil(deref(e.ActorID)),
 		Action:     e.Action,
@@ -54,7 +55,7 @@ func (r *auditRepo) List(
 		From:           dateOrNil(f.From),
 		To:             dateOrNil(f.To),
 		AfterCreatedAt: tsOrNil(f.AfterCreatedAt),
-		AfterID:        uuidOrNilPtr(f.AfterID),
+		AfterID:        int64OrNil(f.AfterID),
 		Limit:          int32(limit),
 	})
 	if err != nil {
@@ -63,7 +64,7 @@ func (r *auditRepo) List(
 	out := make([]repository.AuditEntry, 0, len(rows))
 	for _, row := range rows {
 		e := repository.AuditEntry{
-			ID:         mustUUID(row.ID),
+			ID:         row.ID.Int64,
 			StoreID:    uuidPtr(row.StoreID),
 			ActorID:    uuidPtr(row.ActorID),
 			Action:     row.Action,
@@ -108,23 +109,37 @@ type settingRepo struct {
 
 var _ repository.SettingRepo = (*settingRepo)(nil)
 
+func (r *settingRepo) loadDoc(ctx context.Context, storeID uuid.UUID) (map[string]map[string]json.RawMessage, error) {
+	raw, err := r.q.GetStoreSettings(ctx, toUUID(storeID))
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	doc := make(map[string]map[string]json.RawMessage)
+	if len(raw) == 0 {
+		return doc, nil
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		doc = make(map[string]map[string]json.RawMessage)
+	}
+	return doc, nil
+}
+
 func (r *settingRepo) Upsert(ctx context.Context, storeID uuid.UUID, group, key string, value []byte) error {
-	_, err := r.q.UpsertSetting(ctx, dbgen.UpsertSettingParams{
-		ID:        toUUID(uuid.NewV7()),
-		StoreID:   toUUID(storeID),
+	return toDBErr(r.q.UpsertStoreSettingKey(ctx, dbgen.UpsertStoreSettingKeyParams{
+		ID:        toUUID(storeID),
 		GroupName: group,
 		Key:       key,
 		Value:     value,
-	})
-	return toDBErr(err)
+	}))
 }
 
 func (r *settingRepo) UpsertMany(ctx context.Context, storeID uuid.UUID, rows []repository.SettingRow) error {
 	for _, row := range rows {
-		id := uuid.NewV7()
-		if _, err := r.q.UpsertSetting(ctx, dbgen.UpsertSettingParams{
-			ID:        toUUID(id),
-			StoreID:   toUUID(storeID),
+		if err := r.q.UpsertStoreSettingKey(ctx, dbgen.UpsertStoreSettingKeyParams{
+			ID:        toUUID(storeID),
 			GroupName: row.GroupName,
 			Key:       row.Key,
 			Value:     row.Value,
@@ -136,37 +151,51 @@ func (r *settingRepo) UpsertMany(ctx context.Context, storeID uuid.UUID, rows []
 }
 
 func (r *settingRepo) Get(ctx context.Context, storeID uuid.UUID, group, key string) ([]byte, error) {
-	rows, err := r.q.ListSettings(ctx, dbgen.ListSettingsParams{
-		StoreID:   toUUID(storeID),
-		GroupName: group,
-		Key:       textOrNil(&key),
-	})
+	doc, err := r.loadDoc(ctx, storeID)
 	if err != nil {
-		return nil, toDBErr(err)
+		return nil, err
 	}
-	if len(rows) == 0 {
+	groupMap, ok := doc[group]
+	if !ok {
 		return nil, domain.ErrNotFound
 	}
-	return rows[0].Value, nil
+	val, ok := groupMap[key]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return []byte(val), nil
 }
 
 func (r *settingRepo) ListGroup(ctx context.Context, storeID uuid.UUID, group string) ([]repository.SettingRow, error) {
-	rows, err := r.q.ListSettings(ctx, dbgen.ListSettingsParams{
-		StoreID:   toUUID(storeID),
-		GroupName: group,
-	})
+	doc, err := r.loadDoc(ctx, storeID)
 	if err != nil {
-		return nil, toDBErr(err)
+		return nil, err
 	}
-	out := make([]repository.SettingRow, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, repository.SettingRow{
-			ID:        mustUUID(row.ID),
-			StoreID:   mustUUID(row.StoreID),
-			GroupName: row.GroupName,
-			Key:       row.Key,
-			Value:     row.Value,
-		})
+	var groups []string
+	if group == "" {
+		groups = make([]string, 0, len(doc))
+		for g := range doc {
+			groups = append(groups, g)
+		}
+		sort.Strings(groups)
+	} else if _, ok := doc[group]; ok {
+		groups = []string{group}
+	}
+	var out []repository.SettingRow
+	for _, g := range groups {
+		keys := make([]string, 0, len(doc[g]))
+		for k := range doc[g] {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, repository.SettingRow{
+				StoreID:   storeID,
+				GroupName: g,
+				Key:       k,
+				Value:     []byte(doc[g][k]),
+			})
+		}
 	}
 	return out, nil
 }
@@ -177,12 +206,17 @@ type catalogRepo struct {
 
 var _ repository.CatalogueRepo = (*catalogRepo)(nil)
 
-func (r *catalogRepo) CreateCategory(ctx context.Context, storeID, id uuid.UUID, name, slug string) error {
-	_, err := r.q.CreateCategory(ctx, dbgen.CreateCategoryParams{
-		ID:      toUUID(id),
-		StoreID: toUUID(storeID),
-		Name:    name,
-		Slug:    slug,
+func (r *catalogRepo) CreateCategory(ctx context.Context, storeID uuid.UUID, name, slug string) error {
+	global, err := r.q.UpsertGlobalCategory(ctx, dbgen.UpsertGlobalCategoryParams{
+		Name: name,
+		Slug: slug,
+	})
+	if err != nil {
+		return toDBErr(err)
+	}
+	_, err = r.q.AttachStoreCategory(ctx, dbgen.AttachStoreCategoryParams{
+		StoreID:    toUUID(storeID),
+		CategoryID: global.ID,
 	})
 	return toDBErr(err)
 }
@@ -195,24 +229,32 @@ func (r *catalogRepo) GetCategoryBySlug(ctx context.Context, storeID uuid.UUID, 
 	if err != nil {
 		return domain.Category{}, toDBErr(err)
 	}
-	return categoryFrom(row), nil
+	return categoryFromRow(row.ID, row.StoreID, row.Name, row.Slug, row.IsActive, row.CreatedAt, row.UpdatedAt, row.DeletedAt, row.ServerSeq), nil
 }
 
-func (r *catalogRepo) CreateUnit(ctx context.Context, storeID, id uuid.UUID, name string) error {
-	_, err := r.q.CreateUnit(ctx, dbgen.CreateUnitParams{
-		ID:      toUUID(id),
+func (r *catalogRepo) CreateUnit(ctx context.Context, storeID uuid.UUID, name string) error {
+	global, err := r.q.UpsertGlobalUnit(ctx, name)
+	if err != nil {
+		return toDBErr(err)
+	}
+	_, err = r.q.AttachStoreUnit(ctx, dbgen.AttachStoreUnitParams{
 		StoreID: toUUID(storeID),
-		Name:    name,
+		UnitID:  global.ID,
 	})
 	return toDBErr(err)
 }
 
-func (r *catalogRepo) CreateExpenseCategory(ctx context.Context, storeID, id uuid.UUID, name, slug string) error {
-	_, err := r.q.CreateExpenseCategory(ctx, dbgen.CreateExpenseCategoryParams{
-		ID:      toUUID(id),
-		StoreID: toUUID(storeID),
-		Name:    name,
-		Slug:    slug,
+func (r *catalogRepo) CreateExpenseCategory(ctx context.Context, storeID uuid.UUID, name, slug string) error {
+	global, err := r.q.UpsertGlobalExpenseCategory(ctx, dbgen.UpsertGlobalExpenseCategoryParams{
+		Name: name,
+		Slug: slug,
+	})
+	if err != nil {
+		return toDBErr(err)
+	}
+	_, err = r.q.AttachStoreExpenseCategory(ctx, dbgen.AttachStoreExpenseCategoryParams{
+		StoreID:    toUUID(storeID),
+		CategoryID: global.ID,
 	})
 	return toDBErr(err)
 }

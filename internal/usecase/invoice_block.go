@@ -100,7 +100,7 @@ func (s *invoiceBlockService) Allocate(ctx context.Context, actor domain.Actor, 
 	if s.repos.Audit != nil {
 		id := created.ID
 		_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-			ID: uuid.NewV7(), Action: "invoice_block.allocate",
+			Action:     "invoice_block.allocate",
 			EntityType: "number_block", EntityID: &id,
 			After: jsonRaw(map[string]any{
 				"deviceId":  created.DeviceID.String(),
@@ -164,7 +164,7 @@ func (s *invoiceBlockService) Commit(ctx context.Context, actor domain.Actor, id
 	if newlyCommitted && s.repos.Audit != nil {
 		entityID := result.ID
 		_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-			ID: uuid.NewV7(), Action: "invoice_block.commit",
+			Action:     "invoice_block.commit",
 			EntityType: "number_block", EntityID: &entityID,
 			After: jsonRaw(map[string]any{
 				"usedCount": result.UsedCount,

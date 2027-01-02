@@ -309,7 +309,7 @@ func (s *adminService) auditAdminWith(
 	before, after map[string]any, reason string,
 ) error {
 	e := repository.AuditEntry{
-		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &auth.Actor.UserID,
+		StoreID: &storeID, ActorID: &auth.Actor.UserID,
 		Action: action, EntityType: entityType, EntityID: entityID,
 		Before: jsonRaw(before), After: jsonRaw(after),
 	}

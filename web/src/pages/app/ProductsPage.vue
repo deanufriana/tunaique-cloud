@@ -67,16 +67,57 @@ const manageCatalogueTab = ref<"categories" | "units">("categories");
 const catalogueManagerRef = ref<InstanceType<typeof CatalogueManager> | null>(null);
 const inlineCreateKind = ref<"categories" | "units" | null>(null);
 const inlineCreateName = ref("");
+const inlineSuggestions = ref<string[]>([]);
+let inlineSuggestTimer: ReturnType<typeof setTimeout> | null = null;
 const inlineCreateBusy = ref(false);
 
+const filteredInlineSuggestions = computed(() => {
+  const list = inlineCreateKind.value === "categories" ? categoriesList.value : unitsList.value;
+  const existing = new Set(list.map((i) => i.name.trim().toLowerCase()));
+  return inlineSuggestions.value.filter((name) => !existing.has(name.trim().toLowerCase()));
+});
+
+async function fetchInlineSuggestions(kind: "categories" | "units", query: string) {
+  const q = query.trim();
+  const url = q
+    ? `/${kind}/suggestions?q=${encodeURIComponent(q)}&limit=10`
+    : `/${kind}/suggestions?limit=10`;
+  try {
+    const res = await auth.api<{ data: string[] }>(url);
+    if (inlineCreateKind.value === kind) {
+      inlineSuggestions.value = res.data ?? [];
+    }
+  } catch {
+    if (inlineCreateKind.value === kind) inlineSuggestions.value = [];
+  }
+}
+
+watch(inlineCreateName, (val) => {
+  const kind = inlineCreateKind.value;
+  if (!kind) return;
+  if (inlineSuggestTimer) clearTimeout(inlineSuggestTimer);
+  inlineSuggestTimer = setTimeout(() => {
+    void fetchInlineSuggestions(kind, val);
+  }, 180);
+});
+
 function toggleInlineCreate(kind: "categories" | "units") {
+  if (inlineSuggestTimer) clearTimeout(inlineSuggestTimer);
   if (inlineCreateKind.value === kind) {
     inlineCreateKind.value = null;
     inlineCreateName.value = "";
+    inlineSuggestions.value = [];
   } else {
     inlineCreateKind.value = kind;
     inlineCreateName.value = "";
+    inlineSuggestions.value = [];
+    void fetchInlineSuggestions(kind, "");
   }
+}
+
+function pickInlineSuggestion(name: string) {
+  inlineCreateName.value = name;
+  void submitInlineCreate();
 }
 
 async function submitInlineCreate() {
@@ -90,7 +131,9 @@ async function submitInlineCreate() {
         method: "POST",
         body: { name },
       });
-      categoriesList.value = [...categoriesList.value, created];
+      if (!categoriesList.value.some((c) => c.id === created.id)) {
+        categoriesList.value = [...categoriesList.value, created];
+      }
       form.categoryId = created.id;
       toast.success(t("owner.catalogue.form.categoryAdded"));
     } else {
@@ -98,12 +141,15 @@ async function submitInlineCreate() {
         method: "POST",
         body: { name },
       });
-      unitsList.value = [...unitsList.value, created];
+      if (!unitsList.value.some((u) => u.id === created.id)) {
+        unitsList.value = [...unitsList.value, created];
+      }
       form.unitId = created.id;
       toast.success(t("owner.catalogue.form.unitAdded"));
     }
     inlineCreateKind.value = null;
     inlineCreateName.value = "";
+    inlineSuggestions.value = [];
   } catch (err) {
     formError.value = err instanceof ApiError ? err.message : t("owner.catalogue.form.saveError");
   } finally {
@@ -982,29 +1028,43 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         </div>
         <div
           v-if="inlineCreateKind"
-          class="flex items-center gap-2 rounded-sm border border-border bg-muted/40 p-2"
+          class="space-y-2 rounded-sm border border-border bg-muted/40 p-2"
         >
-          <Input
-            v-model="inlineCreateName"
-            :placeholder="
-              inlineCreateKind === 'categories'
-                ? t('owner.catalogue.form.addCategoryTitle')
-                : t('owner.catalogue.form.addUnitTitle')
-            "
-            class="h-9 flex-1 bg-background"
-            @keydown.enter.prevent="submitInlineCreate"
-          />
-          <Button
-            type="button"
-            size="sm"
-            :disabled="inlineCreateBusy || !inlineCreateName.trim()"
-            @click="submitInlineCreate"
-          >
-            {{ t("owner.catalogue.form.save") }}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" @click="inlineCreateKind = null">
-            {{ t("owner.catalogue.form.cancel") }}
-          </Button>
+          <div class="flex items-center gap-2">
+            <Input
+              v-model="inlineCreateName"
+              :placeholder="
+                inlineCreateKind === 'categories'
+                  ? t('owner.catalogue.form.addCategoryTitle')
+                  : t('owner.catalogue.form.addUnitTitle')
+              "
+              class="h-9 flex-1 bg-background"
+              @keydown.enter.prevent="submitInlineCreate"
+            />
+            <Button
+              type="button"
+              size="sm"
+              :disabled="inlineCreateBusy || !inlineCreateName.trim()"
+              @click="submitInlineCreate"
+            >
+              {{ t("owner.catalogue.form.save") }}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" @click="inlineCreateKind = null">
+              {{ t("owner.catalogue.form.cancel") }}
+            </Button>
+          </div>
+          <div v-if="filteredInlineSuggestions.length > 0" class="flex flex-wrap gap-1">
+            <button
+              v-for="name in filteredInlineSuggestions"
+              :key="name"
+              type="button"
+              :disabled="inlineCreateBusy"
+              class="rounded-sm border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+              @click="pickInlineSuggestion(name)"
+            >
+              + {{ name }}
+            </button>
+          </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field v-slot="{ id }" :label="t('owner.products.form.sellPriceLabel')">

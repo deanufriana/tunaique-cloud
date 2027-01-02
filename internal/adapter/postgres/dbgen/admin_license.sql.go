@@ -77,7 +77,7 @@ UPDATE license_seats SET revoked_at = now(), updated_at = now()
 WHERE store_id = $1::uuid
   AND device_id = $2::uuid
   AND revoked_at IS NULL
-RETURNING id, license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at
+RETURNING license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at, id
 `
 
 type RevokeLicenseSeatParams struct {
@@ -90,7 +90,6 @@ func (q *Queries) RevokeLicenseSeat(ctx context.Context, arg RevokeLicenseSeatPa
 	row := q.db.QueryRow(ctx, revokeLicenseSeat, arg.StoreID, arg.DeviceID)
 	var i LicenseSeat
 	err := row.Scan(
-		&i.ID,
 		&i.LicenseID,
 		&i.StoreID,
 		&i.DeviceID,
@@ -99,6 +98,7 @@ func (q *Queries) RevokeLicenseSeat(ctx context.Context, arg RevokeLicenseSeatPa
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
 	)
 	return i, err
 }

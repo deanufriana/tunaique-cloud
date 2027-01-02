@@ -621,13 +621,13 @@ type fakeBillingCatalogRepo struct {
 	repository.CatalogueRepo
 }
 
-func (f *fakeBillingCatalogRepo) CreateCategory(_ context.Context, _, _ uuid.UUID, _, _ string) error {
+func (f *fakeBillingCatalogRepo) CreateCategory(_ context.Context, _ uuid.UUID, _, _ string) error {
 	return nil
 }
-func (f *fakeBillingCatalogRepo) CreateUnit(_ context.Context, _, _ uuid.UUID, _ string) error {
+func (f *fakeBillingCatalogRepo) CreateUnit(_ context.Context, _ uuid.UUID, _ string) error {
 	return nil
 }
-func (f *fakeBillingCatalogRepo) CreateExpenseCategory(_ context.Context, _, _ uuid.UUID, _, _ string) error {
+func (f *fakeBillingCatalogRepo) CreateExpenseCategory(_ context.Context, _ uuid.UUID, _, _ string) error {
 	return nil
 }
 

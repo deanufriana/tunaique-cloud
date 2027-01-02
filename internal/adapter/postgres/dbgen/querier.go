@@ -13,6 +13,9 @@ import (
 type Querier interface {
 	// §7.3 step 2: allocate [last+1 … last+count] in ONE transaction.
 	AllocateInvoiceBlock(ctx context.Context, arg AllocateInvoiceBlockParams) (int64, error)
+	AttachStoreCategory(ctx context.Context, arg AttachStoreCategoryParams) (StoreCategory, error)
+	AttachStoreExpenseCategory(ctx context.Context, arg AttachStoreExpenseCategoryParams) (StoreExpenseCategory, error)
+	AttachStoreUnit(ctx context.Context, arg AttachStoreUnitParams) (StoreUnit, error)
 	CommitNumberBlock(ctx context.Context, arg CommitNumberBlockParams) (NumberBlock, error)
 	// §9.3: refuse to remove the last active owner of a store.
 	CountActiveOwners(ctx context.Context, storeID pgtype.UUID) (int64, error)
@@ -29,6 +32,7 @@ type Querier interface {
 	CountProductCodes(ctx context.Context, storeID pgtype.UUID) (int64, error)
 	CountProductFavourites(ctx context.Context, storeID pgtype.UUID) (CountProductFavouritesRow, error)
 	CountProductTransactions(ctx context.Context, arg CountProductTransactionsParams) (int64, error)
+	// Seed-time catalogue count (§9.2). List/read/update/attach queries live in catalogue_crud.sql.
 	// §6.3: the auto-generated product code retries on a unique violation, so the usecase
 	// needs a cheap count of existing codes in the store.
 	CountProducts(ctx context.Context, storeID pgtype.UUID) (int64, error)
@@ -43,16 +47,10 @@ type Querier interface {
 	CountUsersByStore(ctx context.Context, arg CountUsersByStoreParams) (int64, error)
 	CreateBillingOrder(ctx context.Context, arg CreateBillingOrderParams) (BillingOrder, error)
 	CreateBillingOrderItem(ctx context.Context, arg CreateBillingOrderItemParams) (BillingOrderItem, error)
-	// Catalogue CRUD (§9.4, offset pagination §8.4).
-	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
-	// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
-	CreateCategorySeed(ctx context.Context, arg CreateCategorySeedParams) (Category, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
 	// Dining tables & QR ordering (online mode only).
 	CreateDiningTable(ctx context.Context, arg CreateDiningTableParams) (DiningTable, error)
 	CreateExpense(ctx context.Context, arg CreateExpenseParams) (Expense, error)
-	CreateExpenseCategory(ctx context.Context, arg CreateExpenseCategoryParams) (ExpenseCategory, error)
-	CreateExpenseCategorySeed(ctx context.Context, arg CreateExpenseCategorySeedParams) (ExpenseCategory, error)
 	// Insert is the concurrency guard; losers re-read the winner's row.
 	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error)
 	CreateLicense(ctx context.Context, arg CreateLicenseParams) (License, error)
@@ -70,15 +68,11 @@ type Querier interface {
 	// (dbgen.Store), so the adapter needs one mapper instead of one per query.
 	CreateStore(ctx context.Context, arg CreateStoreParams) (Store, error)
 	CreateStoreMember(ctx context.Context, arg CreateStoreMemberParams) (StoreMember, error)
-	// §7.7: record offline oversells; caller ignores errors.
-	CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error)
 	CreateTableOrder(ctx context.Context, arg CreateTableOrderParams) (TableOrder, error)
 	CreateTableOrderItemsBatch(ctx context.Context, arg CreateTableOrderItemsBatchParams) ([]TableOrderItem, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
 	CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error)
 	CreateTransactionRefund(ctx context.Context, arg CreateTransactionRefundParams) (TransactionRefund, error)
-	CreateUnit(ctx context.Context, arg CreateUnitParams) (Unit, error)
-	CreateUnitSeed(ctx context.Context, arg CreateUnitSeedParams) (Unit, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Retention sweeps. The financial record (transactions + transaction_items) is NEVER
 	// swept; only the operational tables that grow without bound.
@@ -94,17 +88,17 @@ type Querier interface {
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (StoreMember, error)
 	GetAuditLog(ctx context.Context, arg GetAuditLogParams) (GetAuditLogRow, error)
 	GetBillingOrderByCodeForUpdate(ctx context.Context, orderCode string) (BillingOrder, error)
-	GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error)
-	GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (Category, error)
-	GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (Category, error)
+	GetCategory(ctx context.Context, arg GetCategoryParams) (GetCategoryRow, error)
+	GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (GetCategoryByNameRow, error)
+	GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (GetCategoryBySlugRow, error)
 	GetDevice(ctx context.Context, arg GetDeviceParams) (Device, error)
 	GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams) (Device, error)
 	GetDiningTable(ctx context.Context, arg GetDiningTableParams) (DiningTable, error)
 	GetDiningTableByToken(ctx context.Context, qrToken string) (DiningTable, error)
 	GetExpense(ctx context.Context, arg GetExpenseParams) (Expense, error)
 	// Expenses and expense categories CRUD (§9.8, offset pagination §8.4).
-	GetExpenseCategory(ctx context.Context, arg GetExpenseCategoryParams) (ExpenseCategory, error)
-	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
+	GetExpenseCategory(ctx context.Context, arg GetExpenseCategoryParams) (GetExpenseCategoryRow, error)
+	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (GetExpenseCategoryBySlugRow, error)
 	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GetGlobalProductByBarcodeRow, error)
 	// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
 	// IS NOT DISTINCT FROM matches NULL store_id rows for pre-tenant signup.
@@ -130,12 +124,13 @@ type Querier interface {
 	GetStore(ctx context.Context, id pgtype.UUID) (Store, error)
 	GetStoreBySlug(ctx context.Context, lower string) (Store, error)
 	GetStoreMember(ctx context.Context, arg GetStoreMemberParams) (StoreMember, error)
+	GetStoreSettings(ctx context.Context, id pgtype.UUID) ([]byte, error)
 	GetTableOrder(ctx context.Context, arg GetTableOrderParams) (GetTableOrderRow, error)
 	GetTransaction(ctx context.Context, arg GetTransactionParams) (Transaction, error)
 	GetTransactionByInvoice(ctx context.Context, arg GetTransactionByInvoiceParams) (Transaction, error)
 	GetTransactionForUpdate(ctx context.Context, arg GetTransactionForUpdateParams) (Transaction, error)
-	GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error)
-	GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (Unit, error)
+	GetUnit(ctx context.Context, arg GetUnitParams) (GetUnitRow, error)
+	GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (GetUnitByNameRow, error)
 	GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	// Login accepts either handle (§5.4). Always returns the hash so the caller can run a
@@ -157,10 +152,10 @@ type Querier interface {
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListBillingOrderItemsByOrder(ctx context.Context, orderID pgtype.UUID) ([]BillingOrderItem, error)
 	ListBillingOrdersByStore(ctx context.Context, arg ListBillingOrdersByStoreParams) ([]BillingOrder, error)
-	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error)
+	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]ListCategoriesRow, error)
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
 	ListDiningTables(ctx context.Context, storeID pgtype.UUID) ([]DiningTable, error)
-	ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ExpenseCategory, error)
+	ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ListExpenseCategoriesRow, error)
 	ListExpenses(ctx context.Context, arg ListExpensesParams) ([]Expense, error)
 	// Excludes key_hash (BR-005).
 	ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error)
@@ -173,9 +168,6 @@ type Querier interface {
 	ListProductPriceAudits(ctx context.Context, arg ListProductPriceAuditsParams) ([]ProductPriceAudit, error)
 	ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error)
 	ListRecentTransactions(ctx context.Context, arg ListRecentTransactionsParams) ([]Transaction, error)
-	// An EMPTY group_name means every group. GET /settings composes all of them into one document,
-	// and a query per group would be five round trips to build one response.
-	ListSettings(ctx context.Context, arg ListSettingsParams) ([]Setting, error)
 	ListStockMovements(ctx context.Context, arg ListStockMovementsParams) ([]StockMovement, error)
 	ListStoreSupervisorsWithPIN(ctx context.Context, storeID pgtype.UUID) ([]ListStoreSupervisorsWithPINRow, error)
 	ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error)
@@ -186,7 +178,7 @@ type Querier interface {
 	ListTransactionRefunds(ctx context.Context, arg ListTransactionRefundsParams) ([]TransactionRefund, error)
 	// §8.4 keyset pagination matching (store_id, business_date DESC, id DESC).
 	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error)
-	ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, error)
+	ListUnits(ctx context.Context, arg ListUnitsParams) ([]ListUnitsRow, error)
 	ListUsersByStore(ctx context.Context, arg ListUsersByStoreParams) ([]ListUsersByStoreRow, error)
 	// ------------------------------------------------------------ stock ledger --
 	// §5.5.3: ORDER BY id prevents deadlocks across concurrent baskets.
@@ -199,6 +191,9 @@ type Querier interface {
 	// Transactions (§6.1, §7.7) and invoice counters (§7.3).
 	// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
 	NextInvoiceNumber(ctx context.Context, arg NextInvoiceNumberParams) (int64, error)
+	ReassignExpensesCategory(ctx context.Context, arg ReassignExpensesCategoryParams) error
+	ReassignProductsCategory(ctx context.Context, arg ReassignProductsCategoryParams) error
+	ReassignProductsUnit(ctx context.Context, arg ReassignProductsUnitParams) error
 	// Reclaim unused numbers only when no later block has been allocated on top of this one.
 	ReclaimInvoiceCounterTail(ctx context.Context, arg ReclaimInvoiceCounterTailParams) error
 	// WHERE used_at IS NULL enforces single-use redemption.
@@ -262,48 +257,58 @@ type Querier interface {
 	// Super Admin is a vendor-wide flag on the identity, not a store role, so it gets its own
 	// statement rather than a UserPatch field: nothing in the tenant-facing user surface may set it.
 	SetUserSuperAdmin(ctx context.Context, arg SetUserSuperAdminParams) error
-	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
-	SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error)
+	// Soft delete detaches the store link and bumps server_seq so offline devices receive a tombstone (§7.4).
+	SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (SoftDeleteCategoryRow, error)
 	SoftDeleteDiningTable(ctx context.Context, arg SoftDeleteDiningTableParams) (int64, error)
 	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 	SoftDeleteExpense(ctx context.Context, arg SoftDeleteExpenseParams) (Expense, error)
-	SoftDeleteExpenseCategory(ctx context.Context, arg SoftDeleteExpenseCategoryParams) (ExpenseCategory, error)
+	SoftDeleteExpenseCategory(ctx context.Context, arg SoftDeleteExpenseCategoryParams) (SoftDeleteExpenseCategoryRow, error)
 	// Soft delete keeps line-item snapshots intact for history (§6.3).
 	SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (Product, error)
 	SoftDeleteStore(ctx context.Context, id pgtype.UUID) error
 	SoftDeleteStoreMember(ctx context.Context, arg SoftDeleteStoreMemberParams) error
-	SoftDeleteUnit(ctx context.Context, arg SoftDeleteUnitParams) (Unit, error)
+	SoftDeleteUnit(ctx context.Context, arg SoftDeleteUnitParams) (SoftDeleteUnitRow, error)
 	SoftDeleteUser(ctx context.Context, id pgtype.UUID) error
+	// Cross-store suggestion pool: global canonical table, no tenant/store IDs.
+	SuggestCategoryNames(ctx context.Context, arg SuggestCategoryNamesParams) ([]string, error)
+	// Cross-store suggestion pool: global canonical table, no tenant/store IDs.
+	SuggestUnitNames(ctx context.Context, arg SuggestUnitNamesParams) ([]string, error)
 	// The invariant test in §11.5 compares this against products.stock for every product.
 	SumMovementDelta(ctx context.Context, arg SumMovementDeltaParams) (int64, error)
-	SyncCategories(ctx context.Context, arg SyncCategoriesParams) ([]Category, error)
-	SyncExpenseCategories(ctx context.Context, arg SyncExpenseCategoriesParams) ([]ExpenseCategory, error)
+	SyncCategories(ctx context.Context, arg SyncCategoriesParams) ([]SyncCategoriesRow, error)
+	SyncExpenseCategories(ctx context.Context, arg SyncExpenseCategoriesParams) ([]SyncExpenseCategoriesRow, error)
 	SyncExpenses(ctx context.Context, arg SyncExpensesParams) ([]Expense, error)
 	SyncProducts(ctx context.Context, arg SyncProductsParams) ([]Product, error)
 	SyncTransactions(ctx context.Context, arg SyncTransactionsParams) ([]Transaction, error)
-	SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]Unit, error)
+	SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]SyncUnitsRow, error)
 	TouchDeviceSync(ctx context.Context, id pgtype.UUID) error
 	TouchLastLogin(ctx context.Context, id pgtype.UUID) error
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error
 	UpdateBillingOrderStatus(ctx context.Context, arg UpdateBillingOrderStatusParams) (BillingOrder, error)
-	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Device, error)
 	UpdateDiningTable(ctx context.Context, arg UpdateDiningTableParams) (DiningTable, error)
 	UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (Expense, error)
-	UpdateExpenseCategory(ctx context.Context, arg UpdateExpenseCategoryParams) (ExpenseCategory, error)
 	// No stock param: stock moves only through the ledger (§5.5, §9.5).
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 	UpdateProductPricing(ctx context.Context, arg UpdateProductPricingParams) (Product, error)
 	UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store, error)
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
 	UpdateTableOrderStatus(ctx context.Context, arg UpdateTableOrderStatusParams) (TableOrder, error)
-	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
 	UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Device, error)
+	// Catalogue CRUD (§9.4, offset pagination §8.4).
+	// Categories, units, and expense_categories are global canonical tables with integer identity PKs;
+	// per-store membership, soft-delete tombstones, and server_seq live on store_* join tables.
+	// ---------------------------------------------------------------- categories --
+	UpsertGlobalCategory(ctx context.Context, arg UpsertGlobalCategoryParams) (Category, error)
+	// ---------------------------------------------------------------- expense_categories --
+	UpsertGlobalExpenseCategory(ctx context.Context, arg UpsertGlobalExpenseCategoryParams) (ExpenseCategory, error)
 	// Global catalog (§shared product lookup by barcode)
 	UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error
+	// ---------------------------------------------------------------- units --
+	UpsertGlobalUnit(ctx context.Context, name string) (Unit, error)
 	UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error)
-	UpsertSetting(ctx context.Context, arg UpsertSettingParams) (UpsertSettingRow, error)
+	UpsertStoreSettingKey(ctx context.Context, arg UpsertStoreSettingKeyParams) error
 	// §6.2: a void lands on TODAY's business date and never rewrites the original row.
 	VoidTransaction(ctx context.Context, arg VoidTransactionParams) (Transaction, error)
 }

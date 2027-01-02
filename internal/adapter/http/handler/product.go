@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"uuid"
 
 	"github.com/gin-gonic/gin"
 
@@ -52,8 +51,8 @@ func productFilterFrom(c *gin.Context, maxPerPage int) domain.ProductFilter {
 		f.Search = &s
 	}
 	if v := c.Query("categoryId"); v != "" {
-		if id, err := uuid.Parse(v); err == nil {
-			f.CategoryID = &id
+		if id, err := parseOptionalInt32("categoryId", &v); err == nil && id != nil {
+			f.CategoryID = id
 		}
 	}
 	if v := c.Query("isActive"); v != "" {
@@ -160,11 +159,21 @@ func (h *ProductHandler) Create(c *gin.Context) {
 		return
 	}
 
+	catID, err := parseOptionalInt32("categoryId", in.CategoryID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	unitID, err := parseOptionalInt32("unitId", in.UnitID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	actor := middleware.MustActor(c)
 	key := c.GetHeader(httpx.HeaderIdempotency)
 	input := domain.NewProductInput{
 		ID: in.ID, Code: in.Code, Barcode: in.Barcode, Name: in.Name,
-		CategoryID: in.CategoryID, UnitID: in.UnitID,
+		CategoryID: catID, UnitID: unitID,
 		BuyPrice: in.BuyPrice, SellPrice: in.SellPrice, MinStock: in.MinStock,
 		IsActive: in.IsActive, ImageURL: in.ImageURL, Description: in.Description,
 		OpeningStock: in.OpeningStock,
@@ -241,13 +250,21 @@ func (h *ProductHandler) Update(c *gin.Context) {
 			Unit:     in.UnitID != nil || isExplicitNull("unitId"),
 		},
 	}
-	if in.CategoryID != nil {
-		id := *in.CategoryID
-		patch.CategoryID = &id
+	catID, err := parseOptionalInt32("categoryId", in.CategoryID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
 	}
-	if in.UnitID != nil {
-		id := *in.UnitID
-		patch.UnitID = &id
+	unitID, err := parseOptionalInt32("unitId", in.UnitID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if catID != nil {
+		patch.CategoryID = catID
+	}
+	if unitID != nil {
+		patch.UnitID = unitID
 	}
 
 	actor := middleware.MustActor(c)

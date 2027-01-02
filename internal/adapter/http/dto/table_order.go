@@ -114,19 +114,19 @@ type CreatePublicOrderRequest struct {
 }
 
 type PublicMenuProduct struct {
-	ID          uuid.UUID  `json:"id"`
-	CategoryID  *uuid.UUID `json:"categoryId"`
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	SellPrice   int64      `json:"sellPrice"`
-	ImageURL    string     `json:"imageUrl"`
-	Description string     `json:"description"`
-	Stock       int        `json:"stock"`
+	ID          uuid.UUID `json:"id"`
+	CategoryID  *string   `json:"categoryId"`
+	Code        string    `json:"code"`
+	Name        string    `json:"name"`
+	SellPrice   int64     `json:"sellPrice"`
+	ImageURL    string    `json:"imageUrl"`
+	Description string    `json:"description"`
+	Stock       int       `json:"stock"`
 }
 
 type PublicMenuCategory struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type PublicMenuResponse struct {
@@ -144,7 +144,7 @@ func PublicMenuFrom(v usecase.PublicMenuView, mediaURLFor func(string) string) P
 		if !c.IsActive {
 			continue
 		}
-		cats = append(cats, PublicMenuCategory{ID: c.ID, Name: c.Name})
+		cats = append(cats, PublicMenuCategory{ID: formatInt32(c.ID), Name: c.Name})
 	}
 	prods := make([]PublicMenuProduct, 0, len(v.Products))
 	for _, p := range v.Products {
@@ -157,7 +157,7 @@ func PublicMenuFrom(v usecase.PublicMenuView, mediaURLFor func(string) string) P
 		}
 		prods = append(prods, PublicMenuProduct{
 			ID:          p.ID,
-			CategoryID:  p.CategoryID,
+			CategoryID:  formatInt32Ptr(p.CategoryID),
 			Code:        p.Code,
 			Name:        p.Name,
 			SellPrice:   p.SellPrice,

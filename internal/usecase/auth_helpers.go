@@ -149,7 +149,6 @@ func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID 
 	}
 	if s.repos.Audit != nil {
 		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
-			ID:         uuid.NewV7(),
 			StoreID:    &targetStoreID,
 			ActorID:    &userID,
 			Action:     "device.register",
@@ -236,25 +235,15 @@ func authUserFrom(u domain.User) AuthUser {
 }
 
 func seedStore(ctx context.Context, repos repository.Repository, storeID uuid.UUID) error {
-	for _, c := range domain.SeedCategories {
-		if err := repos.Catalog.CreateCategory(ctx, storeID, uuid.NewV7(), c.Name, c.Slug); err != nil {
-			return fmt.Errorf("seed category %s: %w", c.Slug, err)
-		}
-	}
-	for _, u := range domain.SeedUnits {
-		if err := repos.Catalog.CreateUnit(ctx, storeID, uuid.NewV7(), u); err != nil {
-			return fmt.Errorf("seed unit %s: %w", u, err)
-		}
-	}
 	for _, e := range domain.SeedExpenseCategories {
-		if err := repos.Catalog.CreateExpenseCategory(ctx, storeID, uuid.NewV7(), e.Name, e.Slug); err != nil {
+		if err := repos.Catalog.CreateExpenseCategory(ctx, storeID, e.Name, e.Slug); err != nil {
 			return fmt.Errorf("seed expense category %s: %w", e.Slug, err)
 		}
 	}
 	rows := make([]repository.SettingRow, 0, len(domain.SettingDefaults))
 	for _, d := range domain.SettingDefaults {
 		rows = append(rows, repository.SettingRow{
-			ID: uuid.NewV7(), StoreID: storeID,
+			StoreID:   storeID,
 			GroupName: d.Group, Key: d.Key, Value: []byte(d.Default),
 		})
 	}

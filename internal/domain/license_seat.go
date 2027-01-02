@@ -11,7 +11,7 @@ import (
 // working it is still one till, because the thing that needs a licence is the machine, not
 // the person standing in front of it.
 type LicenseSeat struct {
-	ID          uuid.UUID
+	ID          int64
 	LicenseID   uuid.UUID
 	StoreID     uuid.UUID
 	DeviceID    uuid.UUID

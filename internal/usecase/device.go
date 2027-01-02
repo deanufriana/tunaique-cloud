@@ -152,7 +152,6 @@ func (s *DeviceService) Register(ctx context.Context, actor domain.Actor, in Reg
 		actorID := actor.UserID
 		entityID := dev.ID
 		_ = s.repos.Audit.Create(ctx, repository.AuditEntry{
-			ID:         uuid.NewV7(),
 			StoreID:    &storeID,
 			ActorID:    &actorID,
 			Action:     "device.register",
@@ -216,7 +215,6 @@ func (s *DeviceService) ReleaseSeat(ctx context.Context, actor domain.Actor, dev
 			actorID := actor.UserID
 			entityID := deviceID
 			_ = s.repos.Audit.Create(ctx, repository.AuditEntry{
-				ID:         uuid.NewV7(),
 				StoreID:    &storeID,
 				ActorID:    &actorID,
 				Action:     "license.seat.release",

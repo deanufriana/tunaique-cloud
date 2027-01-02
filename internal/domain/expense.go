@@ -28,7 +28,7 @@ func (p ExpensePaidFrom) Valid() bool {
 type Expense struct {
 	ID              uuid.UUID
 	StoreID         uuid.UUID
-	CategoryID      *uuid.UUID
+	CategoryID      *int32
 	CategoryName    string
 	Description     string
 	Amount          int64
@@ -47,14 +47,14 @@ type Expense struct {
 type ExpenseFilter struct {
 	From       *time.Time
 	To         *time.Time
-	CategoryID *uuid.UUID
+	CategoryID *int32
 	Search     *string
 	Page       int
 	PerPage    int
 }
 
 type ExpenseInput struct {
-	CategoryID  *uuid.UUID
+	CategoryID  *int32
 	Description string
 	Amount      int64
 	SpentOn     string // YYYY-MM-DD

@@ -68,12 +68,22 @@ RETURNING *;
 UPDATE stores SET deleted_at = now(), is_active = false, updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
 
--- name: UpsertSetting :one
-INSERT INTO settings (id, store_id, group_name, key, value)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (store_id, group_name, key)
-DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-RETURNING id, store_id, group_name, key, value;
+-- name: GetStoreSettings :one
+SELECT settings FROM stores
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: UpsertStoreSettingKey :exec
+UPDATE stores
+SET settings = jsonb_set(
+      CASE WHEN settings ? sqlc.arg('group_name')::text THEN settings
+           ELSE jsonb_set(settings, ARRAY[sqlc.arg('group_name')::text], '{}'::jsonb, true)
+      END,
+      ARRAY[sqlc.arg('group_name')::text, sqlc.arg('key')::text],
+      sqlc.arg('value')::jsonb,
+      true
+    ),
+    updated_at = now()
+WHERE id = sqlc.arg('id')::uuid AND deleted_at IS NULL;
 
 -- §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 -- checked for shape compatibility before it can produce a duplicate invoice_no.
@@ -83,12 +93,3 @@ FROM transactions
 WHERE store_id = sqlc.arg('store_id')
 ORDER BY created_at DESC
 LIMIT sqlc.arg('limit');
-
--- name: ListSettings :many
--- An EMPTY group_name means every group. GET /settings composes all of them into one document,
--- and a query per group would be five round trips to build one response.
-SELECT * FROM settings
-WHERE store_id = sqlc.arg('store_id')
-  AND (sqlc.arg('group_name')::text = '' OR group_name = sqlc.arg('group_name')::text)
-  AND (sqlc.narg('key')::text IS NULL OR key = sqlc.narg('key')::text)
-ORDER BY group_name, key;

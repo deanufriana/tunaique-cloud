@@ -2,10 +2,10 @@
 -- Named args are required here so sqlc keeps the column names instead of Column7..9.
 -- name: InsertAuditLog :one
 INSERT INTO audit_logs (
-  id, store_id, actor_id, action, entity_type, entity_id,
+  store_id, actor_id, action, entity_type, entity_id,
   before_data, after_data, ip_address, user_agent
 ) VALUES (
-  $1, $2, $3, $4, $5, $6,
+  $1, $2, $3, $4, $5,
   sqlc.arg('before_data')::jsonb, sqlc.arg('after_data')::jsonb,
   sqlc.narg('ip_address')::inet, sqlc.arg('user_agent')
 )
@@ -24,7 +24,7 @@ WHERE store_id = sqlc.arg('store_id')
   AND (sqlc.narg('to')::date IS NULL OR created_at < (sqlc.narg('to')::date + 1))
   AND (sqlc.narg('after_created_at')::timestamptz IS NULL
        OR (created_at, id) < (
-            sqlc.narg('after_created_at')::timestamptz, sqlc.narg('after_id')::uuid))
+            sqlc.narg('after_created_at')::timestamptz, sqlc.narg('after_id')::bigint))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('limit');
 
