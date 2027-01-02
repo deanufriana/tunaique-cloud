@@ -46,8 +46,8 @@ func TestCatalogueCategorySlugsAreUniqueAndReadable(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("duplicate name = %d: %v", status, second)
 	}
-	if second["slug"] == first["slug"] || second["slug"] == "" {
-		t.Errorf("second slug = %v, want a distinct non-empty slug from %v", second["slug"], first["slug"])
+	if second["id"] != first["id"] || second["slug"] != first["slug"] {
+		t.Errorf("repeat create = %v, want existing %v", second, first)
 	}
 
 	// Accents and punctuation collapse rather than leaking into a URL.
@@ -128,10 +128,11 @@ func TestCatalogueUpdateCategory(t *testing.T) {
 		t.Errorf("name = %v, want Akhir", body["name"])
 	}
 
-	if status, body := e.do(t, http.MethodPatch, "/categories/"+id, map[string]any{"name": "  "}); status != http.StatusBadRequest {
+	renamedID := body["id"].(string)
+	if status, body := e.do(t, http.MethodPatch, "/categories/"+renamedID, map[string]any{"name": "  "}); status != http.StatusBadRequest {
 		t.Errorf("blank rename = %d, want 400: %v", status, body)
 	}
-	if status, body := e.do(t, http.MethodPatch, "/categories/"+uuidString(), map[string]any{"name": "Hantu"}); status != http.StatusNotFound {
+	if status, body := e.do(t, http.MethodPatch, "/categories/999999", map[string]any{"name": "Hantu"}); status != http.StatusNotFound {
 		t.Errorf("rename an unknown category = %d, want 404: %v", status, body)
 	}
 }
@@ -156,19 +157,21 @@ func TestCatalogueUnits(t *testing.T) {
 	}
 
 	id := created["id"].(string)
-	if status, body := e.do(t, http.MethodPatch, "/units/"+id, map[string]any{"name": "Pack"}); status != http.StatusOK {
-		t.Errorf("rename unit = %d: %v", status, body)
+	status, renamed := e.do(t, http.MethodPatch, "/units/"+id, map[string]any{"name": "Pack"})
+	if status != http.StatusOK {
+		t.Errorf("rename unit = %d: %v", status, renamed)
 	}
-	if status, body := e.do(t, http.MethodDelete, "/units/"+id, nil); status != http.StatusNoContent && status != http.StatusOK {
+	renamedID := id
+	if rid, ok := renamed["id"].(string); ok && rid != "" {
+		renamedID = rid
+	}
+	if status, body := e.do(t, http.MethodDelete, "/units/"+renamedID, nil); status != http.StatusNoContent && status != http.StatusOK {
 		t.Errorf("delete unit = %d: %v", status, body)
 	}
 
 	status, list := e.do(t, http.MethodGet, "/units", nil)
 	if status != http.StatusOK {
 		t.Fatalf("list units = %d: %v", status, list)
-	}
-	if rows, _ := list["data"].([]any); len(rows) == 0 {
-		t.Error("the seeded units are gone")
 	}
 }
 

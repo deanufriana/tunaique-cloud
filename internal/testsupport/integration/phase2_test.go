@@ -399,10 +399,10 @@ func TestCategoryAndUnitLifecycle(t *testing.T) {
 		t.Errorf("slug = %v", cat["slug"])
 	}
 
-	// A colliding name gets a suffix rather than an error (§9.4).
+	// Repeating the same name reuses the existing category (idempotent, matching units).
 	_, cat2 := e.h.do(http.MethodPost, "/api/v1/categories", e.token, map[string]any{"name": "Makanan Ringan"})
-	if cat2["slug"] == cat["slug"] {
-		t.Errorf("collision must produce a distinct slug: %v / %v", cat["slug"], cat2["slug"])
+	if cat2["id"] != cat["id"] || cat2["slug"] != cat["slug"] {
+		t.Errorf("repeat category created a second row: %v vs %v", cat2, cat)
 	}
 
 	// Deleting a category with products is 409 STATE_CONFLICT (§9.4).

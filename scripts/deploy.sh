@@ -16,6 +16,7 @@ IMAGE_TAG=${IMAGE_TAG:-}
 PLATFORM=${PLATFORM:-linux/amd64}
 VITE_GA_MEASUREMENT_ID=${VITE_GA_MEASUREMENT_ID:-}
 SKIP_BUILD=false
+SKIP_TESTS=false
 ALSO_LATEST=false
 DIRECT=true
 DRY_RUN=false
@@ -35,6 +36,7 @@ usage: scripts/deploy.sh [options]
       --ghcr                 Build & push to GHCR instead of direct deploy
       --also-latest          Also push :latest (--ghcr only)
       --skip-build           Deploy existing tag without building
+      --skip-tests           Skip lint, unit, integration, and web checks before building
       --dry-run              Print commands only
   -h, --help                 Show this help
 
@@ -80,6 +82,7 @@ while [ "$#" -gt 0 ]; do
     --ghcr)        DIRECT=false; shift ;;
     --also-latest) ALSO_LATEST=true; shift ;;
     --skip-build)  SKIP_BUILD=true; shift ;;
+    --skip-tests)  SKIP_TESTS=true; shift ;;
     --dry-run)     DRY_RUN=true; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             fail "unknown argument: $1" ;;
@@ -116,7 +119,17 @@ WEB_IMAGE="ghcr.io/${GHCR_OWNER}/tunaique-cloud-web"
 echo "==> ${API_IMAGE}:${IMAGE_TAG} (${PLATFORM}, $([ "$DIRECT" = true ] && echo direct || echo ghcr))"
 echo "==> ${WEB_IMAGE}:${IMAGE_TAG} (${PLATFORM}, $([ "$DIRECT" = true ] && echo direct || echo ghcr))"
 
+if [ "$SKIP_BUILD" = false ] && [ "$SKIP_TESTS" = false ]; then
+  echo "==> Stage 1/3: Tests (lint, Go unit, Go integration, web)"
+  command -v make >/dev/null 2>&1 || fail "make is required (or pass --skip-tests)"
+  run make lint
+  run make test
+  run make test-integration
+  run make web-check
+fi
+
 if [ "$SKIP_BUILD" = false ]; then
+  echo "==> Stage 2/3: Build"
   command -v docker >/dev/null 2>&1 || fail "docker is required"
   API_TAGS=(--tag "${API_IMAGE}:${IMAGE_TAG}")
   WEB_TAGS=(--tag "${WEB_IMAGE}:${IMAGE_TAG}")
@@ -135,6 +148,8 @@ if [ "$SKIP_BUILD" = false ]; then
 fi
 
 [ -n "$DEPLOY_HOST" ] || { echo "==> Done (GHCR push only)"; exit 0; }
+
+echo "==> Stage 3/3: Deploy"
 
 SSH_OPTS=(-p "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)
 SCP_OPTS=(-P "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)

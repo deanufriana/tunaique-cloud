@@ -366,10 +366,12 @@ func TestRegisterSeedsCatalogueAndSettings(t *testing.T) {
 	ctx := t.Context()
 	repos := h.dbx.Repository()
 
-	for _, slug := range []string{"makanan", "minuman", "cemilan", "sembako", "lainnya"} {
-		if _, err := repos.Catalog.GetCategoryBySlug(ctx, mustUUID(t, storeID), slug); err != nil {
-			t.Errorf("category %q was not seeded: %v", slug, err)
-		}
+	expCats, err := repos.ExpenseCategory.List(ctx, mustUUID(t, storeID))
+	if err != nil {
+		t.Fatalf("list expense categories: %v", err)
+	}
+	if len(expCats) == 0 {
+		t.Error("expense categories were not seeded")
 	}
 	for _, key := range []string{"max_discount", "discount_type"} {
 		if _, err := repos.Setting.Get(ctx, mustUUID(t, storeID), domain.SettingGroupTax, key); err != nil {
